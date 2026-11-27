@@ -163,6 +163,34 @@ export const STACK = {
 
   /** where the cards come to rest, as a share of the tube radius above the axis */
   rest: 0,
+
+  /**
+   * The card in focus — the one nearest the middle of the screen — stands at
+   * `rest` at full opacity. Every other card sits `dip` tube radii lower and
+   * dimmed, its slot and beams with it: to `dimAhead` of the opacity for the
+   * cards still to come, and `dimPast` for the ones already gone by. A card
+   * changes from one to the other as the focus passes it, while it is fully
+   * up, so the change never shows as a step.
+   *
+   * A card keeps the focus while the middle of the screen is within `hold` of
+   * a gap of it. Past that it sinks and dims, down by the halfway point to
+   * the next card, and the next one rises from there. One after the other,
+   * so there is never more than the one up, and the two swap which is drawn
+   * on top (see ../scene/TunnelCards) while both are down. 0 leaves no time
+   * in focus; 0.5 swaps in one step at the halfway point.
+   */
+  dip: 0.2,
+  dimAhead: 0.2,
+  dimPast: 0.05,
+  hold: 0.25,
+
+  /**
+   * How far the card in focus turns to face the camera, about its upright: 0
+   * keeps it square to the tunnel like the rest, 1 turns it square to the
+   * screen. It turns with the focus, so a card going out of focus turns
+   * back as it sinks.
+   */
+  face: 1,
 } as const;
 
 export type StackPlan = {
@@ -266,6 +294,44 @@ export function stackPhase(plan: StackPlan, s: number): StackPhase {
  */
 export function stackOffset(plan: StackPlan) {
   return plan.land * Math.sin((STACK.swing * Math.PI) / 180);
+}
+
+/**
+ * Where along the row the middle of the screen is: 0 on the first card, 1 on
+ * the second, in between between them, and held at the two ends.
+ *
+ * Worked out from the swing, not read off the screen, so camera sway can't
+ * make it jitter. The camera is `swing` of the way out and turned (see
+ * <Scene />), so the middle of its view crosses the axis offset ÷ tan(turn)
+ * ahead of it. That stays finite as the swing goes to nothing, because the
+ * two shrink together. And on the axis, before the swing and after it, the
+ * first card and then the last are in the middle anyway.
+ */
+export function stackFocus(plan: StackPlan, s: number, swing: number) {
+  const { cardS } = plan;
+  const turn = ((STACK.swing - STACK.pan) * Math.PI) / 180;
+  const off = stackOffset(plan);
+  const a = swing * turn;
+
+  const ahead =
+    turn <= 0 ? 0 : a < 1e-4 ? off / turn : (swing * off) / Math.tan(a);
+  const at = s + ahead;
+
+  if (at <= cardS[0]) return 0;
+
+  for (let i = 1; i < cardS.length; i++) {
+    if (at < cardS[i]) {
+      return i - 1 + (at - cardS[i - 1]) / (cardS[i] - cardS[i - 1]);
+    }
+  }
+
+  return cardS.length - 1;
+}
+
+/** how far card `i` is in focus, 0..1, with the middle of the screen `at` — see {@link stackFocus} */
+export function focusOf(i: number, at: number) {
+  const h = STACK.hold;
+  return 1 - smoothstep((Math.abs(i - at) - h) / Math.max(1e-6, 0.5 - h));
 }
 
 /** a point on the axis, `s` along the spine — the stack is on a straight */
