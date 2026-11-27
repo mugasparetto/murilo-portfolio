@@ -132,6 +132,80 @@ function margins(width: number) {
   return { side: inset, top: inset, bottom: row + inset };
 }
 
+/**
+ * The size a card lands at, in CSS px: half the screen's height at the ratio
+ * for its orientation, inside the margins, with the slack on top.
+ */
+function layoutSize(width: number, height: number) {
+  const m = margins(width);
+  const ratio = width >= height ? RATIO_WIDE : RATIO_TALL;
+
+  const w = Math.max(
+    1,
+    Math.round(
+      Math.min(
+        MAX_W,
+        (width - 2 * m.side) / SLACK,
+        HEIGHT_SHARE * height * ratio,
+        ((height - m.top - m.bottom) * ratio) / SLACK,
+      ),
+    ),
+  );
+
+  return { w, h: Math.round(w / ratio) };
+}
+
+/** A stack's cards: one size for all of them, in px and in world units. */
+export type StackFit = {
+  w: number;
+  h: number;
+  /** half the card's width and height, in world units */
+  hw: number;
+  hh: number;
+};
+
+let stackCache: {
+  land: number;
+  width: number;
+  height: number;
+  fov: number;
+  fit: StackFit;
+} | null = null;
+
+/**
+ * How big the cards in a stack are (see ../scene-core/stack).
+ *
+ * Simpler than a wall card's fit, because the stack is built for it: the
+ * first card comes to rest on the axis, square in the middle of the screen,
+ * `land` ahead of the stopped camera. So it lands at its layout size if its
+ * plane is that size at that depth, and the margins are already met by the
+ * layout size itself. The rest are the same panel further off, which is the
+ * point of them.
+ */
+export function stackFit(
+  land: number,
+  width: number,
+  height: number,
+  fov: number,
+): StackFit {
+  if (
+    stackCache &&
+    stackCache.land === land &&
+    stackCache.width === width &&
+    stackCache.height === height &&
+    stackCache.fov === fov
+  ) {
+    return stackCache.fit;
+  }
+
+  const { w, h } = layoutSize(width, height);
+  const ppu = height / (2 * land * Math.tan((fov * Math.PI) / 360));
+  const fit = { w, h, hw: w / 2 / ppu, hh: h / 2 / ppu };
+
+  stackCache = { land, width, height, fov, fit };
+  return fit;
+}
+
 const scratch = {
   fr: makeFrame(),
   q: new THREE.Quaternion(),
@@ -172,20 +246,7 @@ export function cardFit(
   }
 
   const m = margins(width);
-  const ratio = width >= height ? RATIO_WIDE : RATIO_TALL;
-
-  const w = Math.max(
-    1,
-    Math.round(
-      Math.min(
-        MAX_W,
-        (width - 2 * m.side) / SLACK,
-        HEIGHT_SHARE * height * ratio,
-        ((height - m.top - m.bottom) * ratio) / SLACK,
-      ),
-    ),
-  );
-  const h = Math.round(w / ratio);
+  const { w, h } = layoutSize(width, height);
 
   const { reachS } = hudLayout(count);
   const { fr, q, right, up, fwd, v } = scratch;

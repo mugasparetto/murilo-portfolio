@@ -126,6 +126,11 @@ export function tunnelResources(
   // frame from points all over the tunnel, so a bounding volume would be stale
   // the moment it was computed.
 
+  // Always all there: the tunnel's fog is the only thing that takes it into
+  // the distance, the same as the walls round it.
+  const poolMat = makeFluidMaterial(1, 2.4, true);
+  poolMat.uniforms.uFade.value = 1;
+
   const washMat = makeFluidMaterial(0, 3.4);
   // it hangs a hundred units in front of the camera and is the last thing drawn,
   // so it has nothing to test against and nothing to write for
@@ -137,7 +142,7 @@ export function tunnelResources(
     build,
     gridMat: makeGridMaterial(),
     shellMat: makeShellMaterial(),
-    poolMat: makeFluidMaterial(1, 2.4),
+    poolMat,
     washMat,
     poolFrame,
     beams,

@@ -34,6 +34,49 @@ const FADE_FACTOR = /* glsl */ `
   float fade = 1.0 - smoothstep(uFogNear, uFogFar, vDepth);
 `;
 
+/**
+ * The cutaway: one side of the tube taken out, so the camera can swing out to
+ * the wall and past it and still see in.
+ *
+ * Only ever used on a straight — see ./stack, where the camera
+ * swings round the first card to show the rest — so the tube there is one
+ * axis, `uCutA` along `uCutT`, and "the side the camera is on" is a single
+ * direction off it, `uCutN`. The wall is kept by how far round from that it
+ * faces: all of it at a right angle or more, none of it within sixty degrees,
+ * and a blend between, so the cut has no edge. `uCut` is how much of the cut
+ * there is at all, run up and down with the swing.
+ */
+const CUT_UNIFORMS = /* glsl */ `
+  uniform float uCut;
+  uniform vec3 uCutA;
+  uniform vec3 uCutT;
+  uniform vec3 uCutN;
+`;
+
+const CUT_VARYING = /* glsl */ `
+  varying vec3 vWorld;
+`;
+
+const CUT_VERTEX = /* glsl */ `
+  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+`;
+
+const CUT_FACTOR = /* glsl */ `
+  vec3 radial = vWorld - uCutA;
+  radial -= dot(radial, uCutT) * uCutT;
+  float facing = dot(radial, uCutN) / max(length(radial), 1e-3);
+  float keep = 1.0 - uCut * smoothstep(0.0, 0.5, facing);
+`;
+
+function cutUniforms() {
+  return {
+    uCut: { value: 0 },
+    uCutA: { value: new THREE.Vector3() },
+    uCutT: { value: new THREE.Vector3(0, 0, -1) },
+    uCutN: { value: new THREE.Vector3(1, 0, 0) },
+  };
+}
+
 /* ==========================================================================
    The wireframe
    ========================================================================== */
@@ -41,10 +84,12 @@ const FADE_FACTOR = /* glsl */ `
 const GRID_VERT = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
+  ${CUT_VARYING}
   varying vec3 vColor;
 
   void main() {
     vColor = color;
+    ${CUT_VERTEX}
     ${FADE_VERTEX}
   }
 `;
@@ -59,12 +104,15 @@ const GRID_VERT = /* glsl */ `
 const GRID_FRAG = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
+  ${CUT_UNIFORMS}
+  ${CUT_VARYING}
   uniform float uOpacity;
   varying vec3 vColor;
 
   void main() {
     ${FADE_FACTOR}
-    gl_FragColor = vec4(vColor, uOpacity * fade);
+    ${CUT_FACTOR}
+    gl_FragColor = vec4(vColor, uOpacity * fade * keep);
   }
 `;
 
@@ -84,6 +132,7 @@ export function makeGridMaterial() {
       // handover, so this grid arrives exactly as the About section's copy of
       // it leaves rather than on top of it.
       uOpacity: { value: 1 },
+      ...cutUniforms(),
     },
     vertexShader: GRID_VERT,
     fragmentShader: GRID_FRAG,
@@ -100,18 +149,28 @@ export function makeGridMaterial() {
 const SHELL_VERT = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
+  ${CUT_VARYING}
 
   void main() {
+    ${CUT_VERTEX}
     ${FADE_VERTEX}
   }
 `;
 
+/**
+ * Wherever the cutaway has started to take the grid, the shell goes entirely:
+ * a see-through wall has nothing behind its lines to hide the far side with.
+ */
 const SHELL_FRAG = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
+  ${CUT_UNIFORMS}
+  ${CUT_VARYING}
   uniform vec3 uColor;
 
   void main() {
+    ${CUT_FACTOR}
+    if (keep < 0.98) discard;
     ${FADE_FACTOR}
     gl_FragColor = vec4(uColor * fade, 1.0);
   }
@@ -133,6 +192,7 @@ export function makeShellMaterial() {
       uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
       uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
       uColor: { value: new THREE.Color(TUNNEL.colorShell) },
+      ...cutUniforms(),
     },
     vertexShader: SHELL_VERT,
     fragmentShader: SHELL_FRAG,
@@ -301,11 +361,12 @@ export function makeTitleMaterial(layout: TitleLayout) {
    ========================================================================== */
 
 const FLUID_VERT = /* glsl */ `
+  ${FADE_VARYING}
   varying vec2 vUv;
 
   void main() {
     vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    ${FADE_VERTEX}
   }
 `;
 
@@ -317,8 +378,16 @@ const FLUID_VERT = /* glsl */ `
  * The same shader runs on the pool surface ahead of you and on the pane that
  * covers the frame once you are through it, so crossing over does not change
  * the material — only which of the two you are looking at.
+ *
+ * The pool goes into the distance through the tunnel's own fade (`FOG`), so it
+ * is there from as far off as the walls are and dims with them. The pane hangs
+ * at a fixed distance past `fogNear`, so it has none.
  */
 const FLUID_FRAG = /* glsl */ `
+  #ifdef FOG
+  ${FADE_UNIFORMS}
+  #endif
+  ${FADE_VARYING}
   uniform float uTime;
   uniform float uFade;
   uniform float uAspect;
@@ -363,11 +432,15 @@ const FLUID_FRAG = /* glsl */ `
     col *= 1.0 - 0.50 * smoothstep(0.25, 0.80, d);
 
     float a = uFade * mix(1.0, 1.0 - smoothstep(0.40, 0.50, d), uRim);
+    #ifdef FOG
+    ${FADE_FACTOR}
+    a *= fade;
+    #endif
     gl_FragColor = vec4(col, a);
   }
 `;
 
-export function makeFluidMaterial(rim: number, scale: number) {
+export function makeFluidMaterial(rim: number, scale: number, fog = false) {
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
@@ -375,7 +448,10 @@ export function makeFluidMaterial(rim: number, scale: number) {
       uAspect: { value: 1 },
       uRim: { value: rim },
       uScale: { value: scale },
+      uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
+      uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
     },
+    defines: fog ? { FOG: "" } : {},
     vertexShader: FLUID_VERT,
     fragmentShader: FLUID_FRAG,
     transparent: true,

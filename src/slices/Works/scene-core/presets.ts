@@ -11,6 +11,7 @@ import {
   type CompiledPath,
   type TunnelSegment,
 } from "./path";
+import { STACK as STACK_FLIGHT, STACK_START_CELL, STACK_VH } from "./stack";
 
 /**
  * The tunnel's dials, its presets, and which one the section flies.
@@ -144,7 +145,7 @@ export const TUNNEL = {
    * carry their own; see ./tunnelShader.
    */
   fogNear: 10,
-  fogFar: 62,
+  fogFar: 95,
 
   /**
    * The wall at rest, and what it goes towards where it is curling.
@@ -270,8 +271,8 @@ const OPENING: TunnelSegment[] = [
 /** straight on into the pool: past `pool` you are under it */
 const PLUNGE: TunnelSegment = {
   label: "plunge",
-  run: 150,
-  pool: 0.3,
+  run: 300,
+  pool: 0.1,
   pace: 1.3,
 };
 
@@ -624,6 +625,225 @@ export const SPIRAL = growing({
   ],
 });
 
+/**
+ * Stack: straight on out of the throat, and a row of cards standing across the
+ * tube. The first one comes up out of the floor while the camera slows on the
+ * way in; every other card comes up with it, straight behind and hidden by it.
+ * Then, without stopping, the camera swings out to one side and turns in
+ * towards the row, carries on down the tunnel alongside it with every card in
+ * view, and only swings back onto the axis once it is past the last one —
+ * never through a card. On into the pool. See ./stack, which flies all that.
+ *
+ * The cards are not on the wall here, they are across the tube: each one is a
+ * panel standing in a slot in the floor, square to the axis. `u: 0.5` is the
+ * floor's middle, which on a closed tube is the seam — the slot sits across it.
+ *
+ * Nothing in here is a knob for its timing. The path is built to fit ./stack:
+ * the row is placed from `STACK_START_CELL`, and each part of the movement
+ * covers its stretch of tunnel (`STACK`, in tube radii) at its pace
+ * (`STACK_VH`) — see {@link paced}. Tune it there.
+ */
+const STACK_CELL = (2 * Math.PI * WALL_TUBE) / RADIAL;
+
+/**
+ * From one card to the next, in whole cells. Whole, because each slot snaps
+ * to the nearest ring: a gap that was not a whole number of rings would come
+ * out uneven, a cell longer here and shorter there.
+ */
+const STACK_GAP_CELLS = 5;
+
+/** a standing card's slot across the floor's middle, as wide as the card */
+const FLOOR_SLOT = { at: 0, u: 0.5, w: 6, h: 1, stand: true };
+
+/** One part of a paced stretch: so much tunnel in so much scroll. */
+type Leg = { label: string; run: number; vh: number };
+
+/**
+ * Straights flying `legs` back to back, each covering its `run` in exactly
+ * its `vh`, starting at speed `from` and ending at `to` (path units per vh).
+ *
+ * Constant speed per leg would jolt at every joint, so the speed is eased
+ * instead: at each joint it is halfway between the two legs' average speeds,
+ * and inside a leg it runs in a straight line from its first joint to a
+ * middle speed and on to its last — the middle chosen so the leg still
+ * covers its run in its scroll exactly. A leg far slower than both
+ * neighbours would need a middle below nothing; that one keeps a constant
+ * speed instead, and is the one place a joint can be felt.
+ */
+function paced(legs: Leg[], from: number, to: number, steps = 6) {
+  const live = legs.filter((leg) => leg.run > 0 && leg.vh > 0);
+  const mean = live.map((leg) => leg.run / leg.vh);
+
+  const joint = (i: number) =>
+    i === 0 ? from : i === live.length ? to : (mean[i - 1] + mean[i]) / 2;
+
+  const out: TunnelSegment[] = [];
+
+  /** `steps` straights over `vh`, the speed going from `a` to `b` */
+  const slope = (label: string, a: number, b: number, vh: number) => {
+    for (let j = 0; j < steps; j++) {
+      const speed = a + ((b - a) * (j + 0.5)) / steps;
+      out.push({
+        label,
+        run: (speed * vh) / steps,
+        pace: 1 / (speed * TUNNEL.vhPerUnit),
+      });
+    }
+  };
+
+  live.forEach((leg, i) => {
+    const a = joint(i);
+    const b = joint(i + 1);
+    const mid = 2 * mean[i] - (a + b) / 2;
+
+    if (mid < 0.2 * mean[i]) {
+      out.push({
+        label: leg.label,
+        run: leg.run,
+        pace: 1 / (mean[i] * TUNNEL.vhPerUnit),
+      });
+      return;
+    }
+
+    slope(leg.label, a, mid, leg.vh / 2);
+    slope(leg.label, mid, b, leg.vh / 2);
+  });
+
+  return out;
+}
+
+/**
+ * Cut a run of straights at the given distances along it, and put a card at
+ * the start of each piece that begins at one. Every card then sits exactly
+ * where it was asked to, whatever the pacing chopped the run into.
+ */
+function withCards(
+  segments: TunnelSegment[],
+  at: number[],
+  card: TunnelSegment["card"],
+) {
+  const out: TunnelSegment[] = [];
+  let s = 0;
+  let k = 0;
+
+  for (const seg of segments) {
+    const end = s + (seg.run ?? 0);
+    let from = s;
+
+    while (from < end - 1e-6) {
+      const onCard = k < at.length && Math.abs(at[k] - from) < 1e-6;
+      if (onCard) k++;
+
+      const next = k < at.length && at[k] < end - 1e-6 ? at[k] : end;
+      out.push({ ...seg, run: next - from, ...(onCard ? { card } : {}) });
+      from = next;
+    }
+
+    s = end;
+  }
+
+  return out;
+}
+
+const THROAT = OPENING[1];
+/** the throat's length: a quarter turn of its bend */
+const THROAT_RUN = (Math.PI / 2) * (THROAT.bend ?? 20);
+
+export const STACK: TunnelPreset = (count) => {
+  const R = WALL_TUBE;
+  const vh = STACK_VH;
+  const at = STACK_FLIGHT;
+
+  const n = Math.max(1, count);
+  const gap = STACK_GAP_CELLS * STACK_CELL;
+
+  // Everything here is measured down the spine from cell 0, the top of the
+  // flat wall, where the camera takes the About section's grid over. The
+  // wall's own length is solved later, from the handover (see tunnelPath); at
+  // the zero handover the section runs with, it is exactly HALF_FRAME.
+  const curlEnd = HALF_FRAME / TUNNEL.scale + THROAT_RUN;
+
+  // the camera's mark where the first card starts up, the card `riseFrom` on
+  // from that, and the rest a gap apart behind it
+  const start = STACK_START_CELL * STACK_CELL;
+  const first = start + at.riseFrom * R;
+  const last = first + (n - 1) * gap;
+
+  const throatSpeed = THROAT_RUN / Math.max(1, vh.throat);
+  const plungeSpeed = 1 / ((PLUNGE.pace ?? 1) * TUNNEL.vhPerUnit);
+
+  // Each part of the movement: the stretch of spine it runs over, and its
+  // speed in path units per vh — the run it has on a straight over its scroll.
+  const riseEnd = first - at.riseTo * R;
+  const inEnd = first - at.inTo * R;
+  const outStart = last + at.outFrom * R;
+  const outEnd = last + at.outTo * R;
+
+  const parts = [
+    // on down the straight at the curl's own speed, if the start is past it
+    { label: "lead", from: curlEnd, to: start, speed: throatSpeed },
+    {
+      label: "rise",
+      from: start,
+      to: riseEnd,
+      speed: (riseEnd - start) / vh.rise,
+    },
+    {
+      label: "swing in",
+      from: riseEnd,
+      to: inEnd,
+      speed: (inEnd - riseEnd) / vh.swingIn,
+    },
+    {
+      label: "alongside",
+      from: inEnd,
+      to: outStart,
+      // card to card in `perCard`, however much of the row this stretch is
+      speed: gap / vh.perCard,
+    },
+    {
+      label: "swing out",
+      from: outStart,
+      to: outEnd,
+      speed: (outEnd - outStart) / vh.swingOut,
+    },
+    // A swing back that ends before the last card leaves the cards after it
+    // still to come, on the axis — they fade as the camera reaches them (see
+    // `fadeFrom` in ./stack). The path has to carry on through them at the
+    // row's pace, or they would have nowhere to stand.
+    {
+      label: "through",
+      from: outEnd,
+      to: last + R / 2,
+      speed: gap / vh.perCard,
+    },
+  ];
+
+  // Only the part of each that is past the curl becomes a straight here: a
+  // start inside the curl leaves the beginning of the movement to the curl,
+  // at the curl's speed.
+  const legs: Leg[] = parts.flatMap(({ label, from, to, speed }) => {
+    const run = to - Math.max(from, curlEnd);
+    return run > 1e-6 && speed > 0 ? [{ label, run, vh: run / speed }] : [];
+  });
+
+  if (process.env.NODE_ENV !== "production" && riseEnd < curlEnd) {
+    const straight = (curlEnd - (at.riseFrom - at.riseTo) * R) / STACK_CELL;
+    console.warn(
+      `[works tunnel] STACK_START_CELL ${STACK_START_CELL} starts the swing out before the tube is straight — keep it above about ${Math.ceil(straight)}`,
+    );
+  }
+
+  const cards = Array.from({ length: n }, (_, k) => first + k * gap - curlEnd);
+
+  return [
+    OPENING[0],
+    { ...THROAT, pace: vh.throat / (THROAT_RUN * TUNNEL.vhPerUnit) },
+    ...withCards(paced(legs, throatSpeed, plungeSpeed), cards, FLOOR_SLOT),
+    PLUNGE,
+  ];
+};
+
 /** Every preset, by name. */
 export const TUNNEL_PRESETS = {
   SWITCHBACK,
@@ -632,13 +852,14 @@ export const TUNNEL_PRESETS = {
   BOBSLED,
   SLALOM,
   SPIRAL,
+  STACK,
 } satisfies Record<string, TunnelPreset>;
 
 /**
  * The one the section flies — change it to any name in {@link TUNNEL_PRESETS}.
  * Nothing else moves: the page height follows the new path's length.
  */
-const SELECTED_PRESET: keyof typeof TUNNEL_PRESETS = "SLALOM";
+const SELECTED_PRESET: keyof typeof TUNNEL_PRESETS = "STACK";
 
 /* ==========================================================================
    Where it sits in the world

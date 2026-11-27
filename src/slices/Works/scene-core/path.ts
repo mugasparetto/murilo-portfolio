@@ -65,6 +65,12 @@ export type TunnelCard = {
   w?: number;
   /** height of the highlighted patch, in cells */
   h?: number;
+  /**
+   * Stands across the tube in a slot at `u`, square to the axis, rather than
+   * coming off the wall. A preset's cards are all one or all the other — see
+   * ./stack, which is what flies a row of standing ones.
+   */
+  stand?: boolean;
 };
 
 /**
@@ -154,6 +160,8 @@ export type CompiledCard = {
   u: number;
   w: number;
   h: number;
+  /** across the tube rather than off the wall — see {@link TunnelCard} */
+  stand: boolean;
 };
 
 export type CompiledPath = {
@@ -315,6 +323,7 @@ export function compile(
         u: cd.u === undefined ? 0.22 : cd.u,
         w: Math.max(1, Math.round(cd.w === undefined ? 3 : cd.w)),
         h: Math.max(1, Math.round(cd.h === undefined ? 2 : cd.h)),
+        stand: cd.stand === true,
       });
     }
 
