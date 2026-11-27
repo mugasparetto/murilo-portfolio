@@ -197,6 +197,9 @@ export default function TunnelCards({
   const clipped = useRef<string[]>([]);
   const layered = useRef<number[]>([]);
 
+  /** whether each card is marked as the one in focus, as last written */
+  const focused = useRef<boolean[]>([]);
+
   useFrame((state) => {
     // for <Scene />'s reason: a frame callback may not write to anything it
     // closed over from render
@@ -229,6 +232,13 @@ export default function TunnelCards({
       const el = cardSlot(i);
       if (el) el.style.display = "none";
       shown.current[i] = false;
+    };
+
+    // `data-focused` is what shows a card's actions (see <WorksCards />)
+    const markFocus = (el: HTMLElement, i: number, on: boolean) => {
+      if (focused.current[i] === on) return;
+      el.toggleAttribute("data-focused", on);
+      focused.current[i] = on;
     };
 
     if (!flight.active) {
@@ -456,6 +466,10 @@ export default function TunnelCards({
           layered.current[i] = z;
         }
 
+        // Its actions, while it is mostly up. Past halfway down the hand-over
+        // has none marked, so one card's buttons go before the next's come.
+        markFocus(el, i, focus > 0.5);
+
         const clip = floorClip(y, sf, tube, Math.abs(cos));
         if (clipped.current[i] !== clip) {
           el.style.clipPath = clip;
@@ -594,6 +608,9 @@ export default function TunnelCards({
         el.style.height = `${fit.h}px`;
         sized.current[i] = fit;
       }
+
+      // on the wall there is no one card in focus, so every card has its actions
+      markFocus(el, i, true);
 
       if (!shown.current[i]) {
         el.style.display = "flex";

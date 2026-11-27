@@ -34,12 +34,17 @@ import { publishCardSlot } from "./cardSlots";
  * ── The look ──────────────────────────────────────────────────────────────
  *
  * The About section's skill card, with the work in it: a black plate with a
- * 2px white edge, a numbered header in the section's muted caps, and the title
- * in the display face. The thumbnail is set in greyscale where there is a
- * pointer to bring it into colour; on a touch screen it is in colour from the
- * start. The two actions are the nav's: a white square for the main one, an
- * outlined one beside it, each with the hero CTA's fly-through arrow. See
- * globals.css, under `work-card`.
+ * 2px white edge, and a header with the year in the section's muted caps and
+ * the title in the display face. The thumbnail takes the rest of the card. It
+ * is set in greyscale where there is a pointer to bring it into colour; on a
+ * touch screen it is in colour from the start. The two actions are the nav's:
+ * a white square for the main one, an outlined one beside it, each with the
+ * hero CTA's fly-through swap on its icon. See globals.css, under `work-card`.
+ *
+ * The actions sit over the thumbnail's bottom-right corner, out of the flow so
+ * the picture keeps its size, and show only on the card in focus, which
+ * <TunnelCards /> marks with `data-focused`. A keyboard can still reach them on
+ * any card, and they show while it is there.
  */
 
 type WorkItem = Content.WorksSliceDefaultPrimaryWorksItem;
@@ -73,8 +78,6 @@ export function workTitle(item: WorkItem) {
   return workData(item)?.title ?? "Untitled";
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 /**
  * The card's own scale, as custom properties for what is inside it.
  *
@@ -87,7 +90,7 @@ const CARD_STYLE = {
   display: "none",
   "--pad": "clamp(0.75rem, 3.4cqw, 1.5rem)",
   "--meta": "clamp(0.625rem, 1.9cqw, 0.875rem)",
-  "--title": "clamp(1.125rem, 4.4cqw, 2.25rem)",
+  "--title": "clamp(1.25rem, 4.65cqw, 2.25rem)",
   "--btn": "clamp(2.5rem, 7.5cqw, 3rem)",
 } as CSSProperties;
 
@@ -99,19 +102,19 @@ const CARD_STYLE = {
 const THUMB_SIZES =
   "(orientation: portrait) min(90vw, 50vh), min(840px, 95vw, 68vh)";
 
-/** the arrows are drawn square-ended, like the nav's hamburger bars */
-function ArrowRight({ className }: { className?: string }) {
+/** the icons are drawn square-ended, like the nav's hamburger bars */
+function Eye({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2.25}
+      strokeWidth={2}
       strokeLinecap="square"
       className={className}
     >
-      <path d="M4 12H19" />
-      <path d="M13.5 6.5L19 12L13.5 17.5" />
+      <path d="M2 12C4.5 7.5 8 5.5 12 5.5S19.5 7.5 22 12C19.5 16.5 16 18.5 12 18.5S4.5 16.5 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
     </svg>
   );
 }
@@ -133,8 +136,8 @@ function ArrowUpRight({ className }: { className?: string }) {
 }
 
 /**
- * An arrow and its copy, stacked, so a hover can send one out the way it
- * points and bring the other in behind it. `dir` is that way, in screen axes.
+ * An icon and its copy, stacked, so a hover can send one out and bring the
+ * other in behind it. `dir` is the way it goes, in screen axes.
  */
 function Fly({
   dir,
@@ -206,21 +209,24 @@ export default function WorksCards({ works }: WorksCardsProps) {
               return () => publishCardSlot(i, null);
             }}
             style={CARD_STYLE}
-            className="work-card @container pointer-events-auto absolute top-0 left-0 origin-top-left flex-col overflow-hidden rounded-sm border-2 border-white bg-black will-change-transform"
+            className="work-card group @container pointer-events-auto absolute top-0 left-0 origin-top-left flex-col overflow-hidden rounded-sm border-2 border-white bg-black will-change-transform"
           >
-            <div className="flex shrink-0 items-center justify-between px-(--pad) py-[calc(var(--pad)*0.55)] text-[length:var(--meta)] leading-[1.46] tracking-[0.1em] text-white/72 uppercase tabular-nums">
-              <span>{pad(i + 1)}/</span>
+            <div className="flex shrink-0 items-center justify-between p-(--pad) text-[length:var(--meta)] leading-[1.46] tracking-[0.1em] text-white/72 uppercase tabular-nums">
               {year && <span>{year}</span>}
+
+              <h3 className="line-clamp-2 min-w-0 font-display text-(length:--title) leading-[1.1] font-extrabold text-white uppercase [overflow-wrap:anywhere]">
+                {title}
+              </h3>
             </div>
 
             {/* The thumbnail opens the work too: the biggest target on the
                 card. Out of the tab order and hidden from assistive tech, since
-                the button below is the same link with a name. */}
+                the view button over its corner is the same link with a name. */}
             <PrismicNextLink
               field={link}
               tabIndex={-1}
               aria-hidden
-              className="relative block min-h-0 flex-1 overflow-hidden bg-white/5"
+              className="relative block min-h-0 flex-1 overflow-hidden"
             >
               {thumb && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -236,36 +242,32 @@ export default function WorksCards({ works }: WorksCardsProps) {
               )}
             </PrismicNextLink>
 
-            <div className="flex shrink-0 items-end justify-between gap-(--pad) p-(--pad)">
-              <h3 className="line-clamp-2 min-w-0 font-display text-[length:var(--title)] leading-[1.1] font-extrabold text-white uppercase [overflow-wrap:anywhere]">
-                {title}
-              </h3>
-
-              <div className="flex shrink-0 gap-2">
-                <Action hint="View project">
-                  <PrismicNextLink
-                    field={link}
-                    aria-label={`View project: ${title}`}
-                    className={`${ACTION} bg-white text-black`}
+            {/* Over the thumbnail, not inside its link: links don't nest. The
+                outlined one is filled black so it reads over any picture. */}
+            <div className="pointer-events-none absolute right-(--pad) bottom-(--pad) flex gap-2 opacity-0 transition-opacity duration-300 ease-out group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-data-focused:pointer-events-auto group-data-focused:opacity-100 motion-reduce:transition-none">
+              {live && (
+                <Action hint="Live site">
+                  <a
+                    href={live}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Visit the live site: ${title} (opens in a new tab)`}
+                    className={`${ACTION} border border-white text-white transition-colors duration-300 hover:bg-black hover:text-white`}
                   >
-                    <Fly dir={[1, 0]} icon={ArrowRight} />
-                  </PrismicNextLink>
+                    <Fly dir={[1, -1]} icon={ArrowUpRight} />
+                  </a>
                 </Action>
+              )}
 
-                {live && (
-                  <Action hint="Live site">
-                    <a
-                      href={live}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Visit the live site: ${title} (opens in a new tab)`}
-                      className={`${ACTION} border border-white text-white transition-colors duration-300 hover:bg-white hover:text-black`}
-                    >
-                      <Fly dir={[1, -1]} icon={ArrowUpRight} />
-                    </a>
-                  </Action>
-                )}
-              </div>
+              <Action hint="View project">
+                <PrismicNextLink
+                  field={link}
+                  aria-label={`View project: ${title}`}
+                  className={`${ACTION} bg-white text-black`}
+                >
+                  <Fly dir={[1, 0]} icon={Eye} />
+                </PrismicNextLink>
+              </Action>
             </div>
           </article>
         );
