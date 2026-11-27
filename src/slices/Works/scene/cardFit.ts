@@ -79,7 +79,7 @@ export type CardFit = {
 export const GROWTH_AFTER = 0.25;
 
 /** the card's height at landing, as a share of the screen's */
-const HEIGHT_SHARE = 0.5;
+const HEIGHT_SHARE = 0.52;
 
 /** width over height, on a landscape and a portrait screen */
 const RATIO_WIDE = 1.36;
