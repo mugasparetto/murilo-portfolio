@@ -13,7 +13,14 @@ import {
 } from "../scene-core/path";
 import { TUNNEL } from "../scene-core/presets";
 import { SEGMENTS_PER_CARD, tunnelResources } from "../scene-core/resources";
-import { STACK, stackAxis, stackPhase, stackPlan } from "../scene-core/stack";
+import {
+  focusOf,
+  STACK,
+  stackAxis,
+  stackFocus,
+  stackPhase,
+  stackPlan,
+} from "../scene-core/stack";
 import {
   cardFit,
   GROWTH_AFTER,
@@ -60,6 +67,10 @@ import { flight } from "./flight";
  * straight on, as the first card is when it lands, that matrix has no
  * perspective in it at all, and the card lands at its layout size.
  *
+ * Bar the card in focus (see `face` in ../scene-core/stack): that one turns
+ * about its upright to face the camera, so it reads flat on the screen while
+ * the rest keep to the row.
+ *
  * Each one stands up out of a slot in the floor, so the part still under the
  * floor is cut off with a `clip-path` along the tube's round floor.
  */
@@ -105,11 +116,18 @@ const CLIP_STEPS = 16;
  * The floor is the bottom of the tube's circle, so it is highest under the
  * card's two edges and lowest under its middle: a card coming up shows its
  * top edge as an arch first, the middle before the corners.
+ *
+ * `across` is how much of the card's width runs across the tube: 1 square to
+ * the axis, less once it has turned to face the camera, which brings its
+ * edges in over lower floor.
  */
-function floorClip(y: number, fit: StackFit, tube: number) {
+function floorClip(y: number, fit: StackFit, tube: number, across: number) {
   const { w, h, hw, hh } = fit;
+  const reach = hw * across;
 
-  if (y - hh >= -Math.sqrt(Math.max(0, tube * tube - hw * hw))) return "";
+  if (y - hh >= -Math.sqrt(Math.max(0, tube * tube - reach * reach))) {
+    return "";
+  }
 
   const top = y + hh;
   const pts = ["0 0", `${w}px 0`];
@@ -117,7 +135,7 @@ function floorClip(y: number, fit: StackFit, tube: number) {
   for (let k = 0; k <= CLIP_STEPS; k++) {
     // from the card's right edge to its left, along the tube's side axis
     const x = hw - (2 * hw * k) / CLIP_STEPS;
-    const floor = -Math.sqrt(Math.max(0, tube * tube - x * x));
+    const floor = -Math.sqrt(Math.max(0, tube * tube - (x * across) ** 2));
     const py = Math.min(h, Math.max(0, ((top - floor) / (2 * hh)) * h));
 
     pts.push(`${(((x + hw) / (2 * hw)) * w).toFixed(1)}px ${py.toFixed(1)}px`);
@@ -145,6 +163,11 @@ export default function TunnelCards({
       back: new THREE.Vector3(),
       fwd: new THREE.Vector3(),
       tmp: new THREE.Vector3(),
+      /** a stack card's own right and the way it faces, once turned */
+      face: new THREE.Vector3(),
+      normal: new THREE.Vector3(),
+      /** the tube's up × side: where a card's right goes as it turns */
+      across: new THREE.Vector3(),
       a: new THREE.Vector3(),
       b: new THREE.Vector3(),
       corners: [
@@ -172,7 +195,7 @@ export default function TunnelCards({
 
   /** a stack card's floor clip and stacking order, as last written */
   const clipped = useRef<string[]>([]);
-  const layered = useRef<boolean[]>([]);
+  const layered = useRef<number[]>([]);
 
   useFrame((state) => {
     // for <Scene />'s reason: a frame callback may not write to anything it
@@ -240,10 +263,28 @@ export default function TunnelCards({
       const rest = STACK.rest * tube;
       const near = 0.1 * tube;
 
+      // The card nearest the middle of the screen stands at rest; the rest
+      // sit a little lower. See `dip` in ../scene-core/stack.
+      const at = stackFocus(plan, flight.s, ph.swing);
+      const restOf = (focus: number) => rest - STACK.dip * tube * (1 - focus);
+
       // The first card's middle, rising from where its top edge is level with
       // the floor's lowest point to where it rests.
-      const y0 = lerp(-tube - sf.hh, rest, ph.rise);
+      const y0 = lerp(-tube - sf.hh, restOf(focusOf(0, at)), ph.rise);
       const d0 = plan.cardS[0] - flight.s;
+
+      // The turn about the tube's up that takes a card's right, square to the
+      // axis, onto the camera's right laid level: what a card turns by to
+      // face the camera. Read off the camera itself, sway and all, so the one
+      // that does stays square to the screen. See `face` in ../scene-core/stack.
+      scratch.across.crossVectors(plan.up, plan.side);
+      scratch.a
+        .copy(scratch.right)
+        .addScaledVector(plan.up, -scratch.right.dot(plan.up));
+      const turn = Math.atan2(
+        scratch.a.dot(scratch.across),
+        scratch.a.dot(plan.side),
+      );
 
       const corners = scratch.corners;
 
@@ -251,16 +292,30 @@ export default function TunnelCards({
         const patch = build.patches[i];
         const mat = patchMats[i];
         const di = plan.cardS[i] - flight.s;
+        const focus = focusOf(i, at);
+        const lit = lerp(i < at ? STACK.dimPast : STACK.dimAhead, 1, focus);
+
+        // its right, turned towards the camera as far as it is in focus
+        const yaw = turn * STACK.face * focus;
+        const cos = Math.cos(yaw);
+        scratch.face
+          .copy(plan.side)
+          .multiplyScalar(cos)
+          .addScaledVector(scratch.across, Math.sin(yaw));
+        scratch.normal.crossVectors(scratch.face, plan.up);
 
         // The rest come up with the first, kept behind it: a card further off
         // shows its top edge higher on screen at the same height, so each is
         // held low enough that its edge is never above the first's. Seen from
         // the axis, that is every edge — the card is narrower on screen and its
-        // floor is higher. Once the first is up they are all at rest.
+        // floor is higher. Once the first is up each is at its own rest, which
+        // is a little lower for a card out of focus.
         const y =
-          i === 0 || ph.rise >= 1 || d0 <= 0
+          i === 0
             ? y0
-            : Math.min(rest, ((y0 + sf.hh) * di) / d0 - sf.hh);
+            : ph.rise >= 1 || d0 <= 0
+              ? restOf(focus)
+              : Math.min(restOf(focus), ((y0 + sf.hh) * di) / d0 - sf.hh);
 
         stackAxis(plan, plan.cardS[i], scratch.anchor).addScaledVector(
           plan.up,
@@ -279,10 +334,10 @@ export default function TunnelCards({
         scratch.tmp.copy(camera.position).sub(scratch.anchor);
         const offEdge = Math.max(
           0,
-          Math.abs(scratch.tmp.dot(plan.side)) - sf.hw,
+          Math.abs(scratch.tmp.dot(scratch.face)) - sf.hw,
         );
         const offTop = Math.max(0, Math.abs(scratch.tmp.dot(plan.up)) - sf.hh);
-        const along = scratch.tmp.dot(plan.T);
+        const along = scratch.tmp.dot(scratch.normal);
         const nearest = Math.sqrt(
           along * along + offEdge * offEdge + offTop * offTop,
         );
@@ -293,28 +348,29 @@ export default function TunnelCards({
         // The first slot lights as its card comes up; the rest as the swing
         // shows them, not before, or they would light the floor beyond the
         // first card while the cards on them were still being kept hidden.
-        // And all of it goes with the card when the camera closes in.
-        const light = (i === 0 ? ph.slot : ph.shown) * close;
+        // And all of it goes with the card when the camera closes in, and dims
+        // with it out of focus.
+        const light = (i === 0 ? ph.slot : ph.shown) * close * lit;
 
         mat.lines.opacity = Math.min(1, light * 1.5) * 0.95;
         mat.fill.opacity = light * 0.16;
 
-        // a panel square to the axis: TL, TR, BR, BL
+        // the panel, square to the axis unless turned: TL, TR, BR, BL
         corners[0]
           .copy(scratch.anchor)
-          .addScaledVector(plan.side, -sf.hw)
+          .addScaledVector(scratch.face, -sf.hw)
           .addScaledVector(plan.up, sf.hh);
         corners[1]
           .copy(scratch.anchor)
-          .addScaledVector(plan.side, sf.hw)
+          .addScaledVector(scratch.face, sf.hw)
           .addScaledVector(plan.up, sf.hh);
         corners[2]
           .copy(scratch.anchor)
-          .addScaledVector(plan.side, sf.hw)
+          .addScaledVector(scratch.face, sf.hw)
           .addScaledVector(plan.up, -sf.hh);
         corners[3]
           .copy(scratch.anchor)
-          .addScaledVector(plan.side, -sf.hw)
+          .addScaledVector(scratch.face, -sf.hw)
           .addScaledVector(plan.up, -sf.hh);
 
         if (light > 0.005) {
@@ -364,7 +420,7 @@ export default function TunnelCards({
 
         // the wall's own fade, for the cards furthest along the row
         const fog = Math.min(1, Math.max(0, (reach - depth) / (reach * 0.4)));
-        const alpha = fog * close * (1 - flight.submersion);
+        const alpha = fog * close * lit * (1 - flight.submersion);
 
         if (alpha < 0.01) {
           hide(i);
@@ -385,14 +441,22 @@ export default function TunnelCards({
           sized.current[i] = sf;
         }
 
-        // the nearest card on top: the markup is in work order, which is
-        // front to back, so later ones would otherwise cover earlier ones
-        if (!layered.current[i]) {
-          el.style.zIndex = String(build.patches.length - i);
-          layered.current[i] = true;
+        // The nearest card on top: the markup is in work order, which is front
+        // to back, so later ones would otherwise cover earlier ones. Bar the
+        // card in focus, which goes over everything — otherwise the dimmed one
+        // before it, nearer and overlapping it alongside the row, would lay a
+        // veil over its near side. It takes the top halfway through the
+        // hand-over, when both are down and dimmed, so the swap barely shows.
+        const z =
+          i === Math.round(at)
+            ? build.patches.length + 1
+            : build.patches.length - i;
+        if (layered.current[i] !== z) {
+          el.style.zIndex = String(z);
+          layered.current[i] = z;
         }
 
-        const clip = floorClip(y, sf, tube);
+        const clip = floorClip(y, sf, tube, Math.abs(cos));
         if (clipped.current[i] !== clip) {
           el.style.clipPath = clip;
           clipped.current[i] = clip;
