@@ -258,8 +258,15 @@ function buildPatches(
     const a = ringAt[r0];
     const b = ringAt[r0 + cd.h];
 
+    // On a closed tube the strip's two edges are one seam along the floor, so
+    // a patch may sit across it — a slot in the middle of the floor has to.
+    // The surface is periodic in `u` once closed, so the columns past the edge
+    // are simply the ones on the far side of the seam. Anywhere still opening,
+    // the edge is a real edge and the patch is kept inside it.
     let j0 = Math.round((cd.u + 0.5) * radial - cd.w / 2);
-    j0 = Math.max(0, Math.min(radial - cd.w, j0));
+    if (frameAt(path, cd.s, fr).wrap < 1 - 1e-6) {
+      j0 = Math.max(0, Math.min(radial - cd.w, j0));
+    }
 
     // sample the patch on the surface, following the curve between rings
     const rows: THREE.Vector3[][] = [];

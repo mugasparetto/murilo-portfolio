@@ -22,6 +22,7 @@ import {
   worksSectionVh,
 } from "../scene-core/presets";
 import { tunnelResources } from "../scene-core/resources";
+import { STACK, stackOffset, stackPhase, stackPlan } from "../scene-core/stack";
 import { flight } from "./flight";
 import HudDriver from "./HudDriver";
 import TunnelCards from "./TunnelCards";
@@ -81,6 +82,20 @@ const ABOUT_EYE = new THREE.Vector3(...ABOUT_POSE.position);
 /** how far in front of the camera the submerged wash hangs — well clear of `near` */
 const WASH_DIST = 120;
 
+const DEG = Math.PI / 180;
+
+/** the cutaway's axis and side — see the cutaway in ../scene-core/tunnelShader */
+function aimCut(
+  mat: THREE.ShaderMaterial,
+  a: THREE.Vector3,
+  t: THREE.Vector3,
+  n: THREE.Vector3,
+) {
+  mat.uniforms.uCutA.value.copy(a);
+  mat.uniforms.uCutT.value.copy(t);
+  mat.uniforms.uCutN.value.copy(n);
+}
+
 const BLACK = new THREE.Color(0x000000);
 /** the water glowing back up the last stretch of tunnel */
 const POOL_TINT = new THREE.Color(0x07203c);
@@ -128,6 +143,7 @@ export default function Scene({ count }: { count: number }) {
       fwd: new THREE.Vector3(),
       qWall: new THREE.Quaternion(),
       qSway: new THREE.Quaternion(),
+      qTurn: new THREE.Quaternion(),
       clear: new THREE.Color(),
     }),
     [],
@@ -261,6 +277,49 @@ export default function Scene({ count }: { count: number }) {
       .copy(fr.pos)
       .addScaledVector(scratch.right, scratch.rig.x)
       .addScaledVector(scratch.up, scratch.rig.y);
+
+    // ── The swing past the stack ─────────────────────────────────────────
+    //
+    // On a preset with a stack (see ../scene-core/stack), the camera swings
+    // out to the side of the row and turns in towards it, carries on down the
+    // tunnel like that, and swings back once it is past the last card — all
+    // while it keeps flying. Out *and* turned: turning where it stands would
+    // leave every card behind the first exactly where it was, on the same line
+    // of sight. Both about the tube's frame rather than the camera's, so the
+    // sway rides along. The tunnel does not move.
+    const plan = stackPlan(path, build.patches);
+    let cut = 0;
+
+    if (plan) {
+      const ph = stackPhase(plan, s);
+
+      if (ph.swing > 0) {
+        // In the spine's own frame rather than the straight's, which is the
+        // same thing once the tube is straight — and still means "to the side"
+        // and "turned" if a start cell low enough begins the swing while the
+        // wall is curling.
+        camera.position.addScaledVector(fr.side, ph.swing * stackOffset(plan));
+
+        // turned in towards the row, which is to the left: a positive angle
+        // about the tube's up
+        scratch.qTurn.setFromAxisAngle(
+          fr.up,
+          ph.swing * (STACK.swing - STACK.pan) * DEG,
+        );
+        camera.quaternion.premultiply(scratch.qTurn);
+
+        scratch.fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      }
+
+      // the swing goes to the tube's right, which is the side it takes out
+      cut = ph.swing;
+      aimCut(live.gridMat, plan.origin, plan.T, plan.side);
+      aimCut(live.shellMat, plan.origin, plan.T, plan.side);
+    }
+
+    live.gridMat.uniforms.uCut.value = cut;
+    live.shellMat.uniforms.uCut.value = cut;
+
     // <TunnelCards /> projects against this a fraction of a priority later, and
     // three only refreshes the inverse of its own accord at render time
     camera.updateMatrixWorld();
@@ -294,16 +353,19 @@ export default function Scene({ count }: { count: number }) {
       submersion = submersionAt(dPool, scale);
       live.washMat.uniforms.uFade.value = submersion;
 
-      const pd = live.poolFrame.position.distanceTo(camera.position);
-      live.poolMat.uniforms.uFade.value = Math.min(
-        1,
-        Math.max(0, (reach * 1.5 - pd) / (reach * 0.8)),
-      );
+      // The disc itself needs nothing here: it is always all there, and the
+      // tunnel's fog takes it into the distance — see `FOG` in
+      // ../scene-core/tunnelShader.
 
       // the water glows back up the last stretch of tunnel. The clear colour is
       // safe to take: this section is the only thing on screen while it holds
       // the camera, and the effect is undone the moment it lets go.
-      const tint = (1 - smoothstep(dPool / (90 * scale))) * 0.8;
+      //
+      // Not while the cutaway is open, though. The glow is the background, and
+      // the shell is what normally stands black in front of it; where the cut
+      // has taken the shell out, the glow would show through as a pane with a
+      // hard edge along the tube. So it waits for the swing to finish.
+      const tint = (1 - smoothstep(dPool / (90 * scale))) * 0.8 * (1 - cut);
       gl.setClearColor(scratch.clear.copy(BLACK).lerp(POOL_TINT, tint), 1);
       tinted.current = true;
     }
