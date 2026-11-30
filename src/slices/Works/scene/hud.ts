@@ -2,15 +2,14 @@
 
 import { create } from "zustand";
 
-import {
-  emergence,
-  frameAt,
-  makeFrame,
-  submersion,
-} from "../scene-core/path";
+import { submersion } from "../scene-core/path";
 import {
   flightDistance,
+  posterMoments,
+  posterSpans,
+  TUNNEL,
   tunnelPath,
+  wallCell,
   worksSectionVh,
 } from "../scene-core/presets";
 
@@ -18,14 +17,14 @@ import {
  * The handle between the Works HUD's markup and the frame loop that drives it.
  *
  * Two kinds of thing change, at two very different rates, and they go two
- * different ways. Whether the HUD is showing and which card the counter is on
- * change a handful of times in the whole flight, so they are React state — the
- * counter's roll is a transition on them. Everything else is scrubbed by the
- * scroll and changes every frame of it: the row drawing in and the rail's
- * cursor moving. Those
- * are written straight onto the elements published here, the way ./cardSlots
- * does for the cards — routing them through React would re-render the HUD
- * sixty times a second to move a handful of boxes.
+ * different ways. Whether the HUD is showing and which poster the counter is
+ * on change a handful of times in the whole flight, so they are React state —
+ * the counter's roll is a transition on them. Everything else is scrubbed by
+ * the scroll and changes every frame of it: the row drawing in and the rail's
+ * cursor moving. Those are written straight onto the elements published here,
+ * the way ./posterDom does for the posters' buttons — routing them through
+ * React would re-render the HUD sixty times a second to move a handful of
+ * boxes.
  *
  * Module-scoped like its neighbours: there is only ever one Works section.
  */
@@ -33,7 +32,7 @@ import {
 type HudState = {
   /** whether the HUD is showing */
   on: boolean;
-  /** how many cards have been reached — 0 until the first one is out */
+  /** how many posters have been presented — 0 until the first one is */
   index: number;
 };
 
@@ -78,35 +77,17 @@ export function hudElements() {
 export const HUD_WORD = "WORKS";
 
 /**
- * The corner row arrives as the first card starts coming out of the wall:
- * starting this far before that moment, and taking this long.
+ * The corner row arrives as the first poster comes up: starting this far
+ * before the moment it is presented, and taking this long.
  */
 const CORNER_LEAD_VH = 10;
 const CORNER_VH = 14;
 
 /**
- * A card is all the way out of the wall at this `emergence`: as far out as it
- * goes, less a hair, because a smoothstep only creeps up to 1.
+ * How many cells short of the first poster's moment the row has to have
+ * landed by, so the first tick is drawn in before it lights.
  */
-const OUT = 0.999;
-
-/**
- * Where the camera is said to have reached a card: this share of the way
- * through the stretch the card stays all the way out, from first being fully
- * out on the way in to starting back into the wall.
- *
- * Down the tunnel that is about 20 path units short of the card, two tube
- * radii. Taking the moment the card is first fully out instead stops the
- * camera about 34 short, which is too far. On SLALOM that point is still in
- * the carve before the card's straight, so the view is still turning. At this
- * share the camera is past the carve and on the straight. It is also the
- * moment the card is sized for: ./cardFit makes it land here at its layout
- * size, inside the page margins, so moving this moves the card's size with it.
- * A touch earlier than the round number, because the drawn card snaps to the
- * nearest ring and can sit a unit or so nearer than the card's own `s`, which
- * is what is read here.
- */
-const REACHED = 0.6;
+const LAND_CELLS = 6;
 
 /** how far under the water the camera is when the HUD leaves */
 export const HUD_SUBMERGED = 0.5;
@@ -119,14 +100,19 @@ type HudLayout = {
   /** the corner row arriving, in vh since the reveal */
   cornerFromV: number;
   cornerToV: number;
-  /** per card: the spine distance at which it counts as reached */
+  /** per poster: the spine distance at which it counts as presented */
   reachS: number[];
+  /**
+   * per poster: where its name takes the middle of the tunnel — which is when
+   * the counter turns over to it and its tick lights
+   */
+  upS: number[];
   /**
    * and the same moment as section progress: when its tick lights, and where
    * clicking the tick sends the page
    */
   ticks: number[];
-  /** per card: where its tick sits along the rail, 0..1 — evenly spaced */
+  /** per poster: where its tick sits along the rail, 0..1 — evenly spaced */
   marks: number[];
   /**
    * where the pool's tick, at the rail's right end, sends the page: the camera
@@ -135,7 +121,7 @@ type HudLayout = {
   poolT: number;
   /**
    * The rail's cursor, as knots of section progress against rail position:
-   * the row starting to draw in at 0, each card reached on its mark, and the
+   * the row starting to draw in at 0, each poster presented on its mark, and the
    * HUD leaving at 1. Both increasing.
    */
   knotT: number[];
@@ -151,28 +137,27 @@ const layouts = new Map<number, HudLayout>();
  *
  * The HUD's zero is where the wall starts to curl — the foot of the screen
  * on the frame the flight takes over — so the counting starts with the throat,
- * where the wall title is. The row itself waits for the first card: it draws
- * in as that card starts coming out of the wall, so the corner fills in as
- * there is something to count.
+ * where the wall title is. The row itself waits for the first poster: it draws
+ * in as that one comes up, so the corner fills in as there is something to
+ * count.
  *
- * A card counts as reached partway through the stretch it is all the way out
- * of the wall for (see {@link REACHED}), so the counter turns over while the
- * card is presented rather than when the camera finally passes it. That one
- * moment is everything the HUD says about the card: where its tick sits, when
- * the tick lights and the count turns over, and where clicking the tick takes
- * the page. So a click leaves the cursor on the mark that was clicked, with the
- * count agreeing. The card moments here are read off `emergence` itself, at
- * the aim the card is approached with, rather than restated.
+ * Two moments per poster, both from ../scene-core/presets. Where it is
+ * presented (`posterMoments`) is where its tick sits and where clicking the
+ * tick lands, so a click leaves the cursor on the mark that was clicked. When
+ * it is up (`posterSpans`) — half a step sooner, when its name takes the
+ * middle of the tunnel — is when its tick lights and the count turns over to
+ * it, so the count and the name always agree.
  *
- * The ticks are evenly spaced along the rail. The cards are not evenly spaced
- * along the flight: the run in from the wall, the stretch between two cards and
- * the dive to the pool after the last one all differ, and the dive is the
- * longest. Placed at their true progress, the ticks bunched on the left with an
- * empty stretch to the right. So the rail is a timeline of the cards rather than
+ * The ticks are evenly spaced along the rail. The posters are not evenly
+ * spaced along the flight: the run in from the wall, the stretch between two
+ * posters and the dive to the pool after the last one all differ, and the dive
+ * is the longest. Placed at their true progress, the ticks bunched on the left
+ * with an empty stretch to the right. So the rail is a timeline of the posters
+ * rather than
  * of the scroll. It covers the stretch the row is on screen for, from starting
  * to draw in until the HUD leaves. Each gap, first and last included, is the
  * same share of it, and the cursor runs at whatever pace gets it from one mark
- * to the next as the next card is reached.
+ * to the next as the next poster is presented.
  *
  * The rail's right end has a tick too, for the pool. Clicking it dives the
  * page in, going on past the end of the rail until the water has closed over.
@@ -185,37 +170,6 @@ export function hudLayout(count: number): HudLayout {
 
   const path = tunnelPath(count);
   const curl = path.segs.find((seg) => seg.wrap1 > seg.wrap0);
-  const fr = makeFrame();
-
-  const step = 0.25 * path.scale;
-
-  /** where along the spine a card has come `share` of the way out */
-  const outBy = (s: number, share: number) => {
-    const aim = frameAt(path, s, fr).aim;
-
-    // walk in from well beyond any approach until it is that far out
-    let d = 120 * path.scale;
-    while (d > 0 && emergence(d, aim, path.scale) < share) d -= step;
-
-    return s - d;
-  };
-
-  /** where along the spine a card counts as reached — see {@link REACHED} */
-  const reachedAt = (s: number) => {
-    const aim = frameAt(path, s, fr).aim;
-    const out = (d: number) => emergence(d, aim, path.scale) >= OUT;
-
-    // walk in to where it is first all the way out, then on to where it
-    // starts back
-    let d = 120 * path.scale;
-    while (d > 0 && !out(d)) d -= step;
-    const from = d;
-    while (d > 0 && out(d)) d -= step;
-    const to = Math.min(from, d + step);
-
-    return s - (from + (to - from) * REACHED);
-  };
-
   /** section progress at a spine distance — flightDistance's inverse */
   const progressAt = (s: number) => {
     let lo = 0;
@@ -236,11 +190,15 @@ export function hudLayout(count: number): HudLayout {
   const revealS = curl ? curl.s0 : path.travelA;
   const revealT = progressAt(revealS);
 
-  const reachS = path.cards.map((card) => reachedAt(card.s));
+  const reachS = posterMoments(count);
+  const upS = posterSpans(count).slice(0, reachS.length);
   const ticks = reachS.map(progressAt);
 
-  // the row lands as the first card starts to come out of the wall
-  const landS = path.cards.length > 0 ? outBy(path.cards[0].s, 0.01) : revealS;
+  // the row lands a little before the first poster is presented
+  const landS =
+    reachS.length > 0
+      ? Math.max(revealS, reachS[0] - LAND_CELLS * wallCell(TUNNEL.radial))
+      : revealS;
   const landV = Math.max(
     CORNER_LEAD_VH,
     (progressAt(landS) - revealT) * flightVh,
@@ -298,6 +256,7 @@ export function hudLayout(count: number): HudLayout {
     cornerFromV,
     cornerToV: cornerFromV + CORNER_VH,
     reachS,
+    upS,
     ticks,
     marks,
     poolT,

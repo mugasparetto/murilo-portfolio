@@ -7,8 +7,9 @@ import { SliceComponentProps } from "@prismicio/react";
 import { useSceneRegistry } from "@/app/hooks/SceneRegistry";
 
 import Scene from "./scene/Scene";
-import WorksCards, { linkedWorks, workTitle } from "./scene/WorksCards";
+import { linkedWorks, workImage, workTitle } from "./scene/works";
 import WorksHud from "./scene/WorksHud";
+import WorksPosters from "./scene/WorksPosters";
 import {
   measureWorks,
   publishWorks,
@@ -45,6 +46,17 @@ const Works: FC<WorksProps> = ({ slice }) => {
   const count = works.length;
 
   /**
+   * Each poster's picture, in work order. Kept by value rather than by the
+   * array's identity, so the scene is only registered again when a picture
+   * actually changes.
+   */
+  const imageKey = works.map((item) => workImage(item) ?? "").join("\n");
+  const images = useMemo(
+    () => (count > 0 ? imageKey.split("\n").map((url) => url || null) : []),
+    [imageKey, count],
+  );
+
+  /**
    * How much scroll this section is worth.
    *
    * A screen for the tunnel to be seen through, plus the flight's own weight,
@@ -71,12 +83,12 @@ const Works: FC<WorksProps> = ({ slice }) => {
       id,
       name: "scene-works",
       priority: 30,
-      node: <Scene count={count} />,
+      node: <Scene count={count} images={images} />,
       active: true,
     });
 
     return () => remove(id);
-  }, [id, register, remove, count]);
+  }, [id, register, remove, count, images]);
 
   // The About section reads this section's progress in vh to hand its grid
   // over to the wall, and how long the flight is depends on the count — so it
@@ -155,17 +167,17 @@ const Works: FC<WorksProps> = ({ slice }) => {
       data-slice-type={slice.slice_type}
       data-slice-variation={slice.variation}
       // Nothing but scroll: everything this section shows is either in the
-      // shared canvas or in the fixed card layer below, and the height is what
+      // shared canvas or in the fixed layers below, and the height is what
       // gives the flight something to be driven by.
       //
       // Pulled up over the About section's foot by {@link overlapVh}, which is
       // why it is also transparent to the pointer: for that stretch its box
-      // sits over the end of the About column. The cards opt back in on their
-      // own.
+      // sits over the end of the About column. The posters' buttons opt back in
+      // on their own.
       className="pointer-events-none relative"
       style={{ height: `${heightVh}vh`, marginTop: `${-overlapVh}vh` }}
     >
-      <WorksCards works={works} />
+      <WorksPosters works={works} />
       <WorksHud titles={works.map(workTitle)} />
     </section>
   );

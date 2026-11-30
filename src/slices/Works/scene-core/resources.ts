@@ -6,6 +6,7 @@ import { tunnelPath } from "./presets";
 import {
   makeFluidMaterial,
   makeGridMaterial,
+  makePosterMaterial,
   makeShellMaterial,
 } from "./tunnelShader";
 
@@ -25,7 +26,7 @@ import {
  * object.
  *
  * The second is that a frame loop has to *write* to all of it — a uniform, an
- * opacity, a draw range, a buffer of beam vertices, sixty times a second. A
+ * opacity, a draw range, a poster's image, sixty times a second. A
  * value that came out of a hook is not allowed to be written to (React's
  * compiler enforces it, and it is right to: a component that mutates its own
  * memo is lying about what it depends on). A value that came out of a plain
@@ -35,11 +36,6 @@ import {
  * live as long as the page does. The alternative — disposing on unmount and
  * rebuilding on the way back — is the hitch this is avoiding.
  */
-
-export type PatchMaterials = {
-  lines: THREE.LineBasicMaterial;
-  fill: THREE.MeshBasicMaterial;
-};
 
 export type TunnelResources = {
   path: CompiledPath;
@@ -60,16 +56,17 @@ export type TunnelResources = {
     radius: number;
   } | null;
 
-  /** the beams from each patch's corners out to its card, rewritten every frame */
-  beams: THREE.BufferGeometry;
-  beamMat: THREE.LineBasicMaterial;
-
-  /** one pair per card, because each fades on its own */
-  patchMats: PatchMaterials[];
+  /**
+   * The posters, in a scene of their own: drawn after the post chain, over the
+   * finished frame, so nothing grades them — see ../scene/Posters. First in it
+   * is the shell again, depth only, so a poster round a corner or behind the
+   * curl is still hidden by the wall in front of it.
+   */
+  posterScene: THREE.Scene;
+  /** one per card on the path, in the same order, each with its own image */
+  posterMats: THREE.ShaderMaterial[];
+  posterMeshes: THREE.Mesh[];
 };
-
-/** four beams and four frame edges, two vertices each */
-export const SEGMENTS_PER_CARD = 8;
 
 /**
  * Keyed by work count and column count, the two things that can differ. One
@@ -110,22 +107,6 @@ export function tunnelResources(
     };
   }
 
-  const count = Math.max(1, build.patches.length) * SEGMENTS_PER_CARD * 2;
-  const beams = new THREE.BufferGeometry();
-
-  beams.setAttribute(
-    "position",
-    new THREE.BufferAttribute(new Float32Array(count * 3), 3),
-  );
-  beams.setAttribute(
-    "color",
-    new THREE.BufferAttribute(new Float32Array(count * 3), 3),
-  );
-
-  // Never culled either, for the reason ./geometry gives: it is rewritten every
-  // frame from points all over the tunnel, so a bounding volume would be stale
-  // the moment it was computed.
-
   // Always all there: the tunnel's fog is the only thing that takes it into
   // the distance, the same as the walls round it.
   const poolMat = makeFluidMaterial(1, 2.4, true);
@@ -137,36 +118,48 @@ export function tunnelResources(
   washMat.depthTest = false;
   washMat.depthWrite = false;
 
+  const shellMat = makeShellMaterial();
+
+  // The shell's depth, and nothing else: the same geometry, so the same draw
+  // range <Scene /> sets on it each frame, and the same offset in depth, so a
+  // poster lifted off it by a hair is in front where it should be.
+  const posterScene = new THREE.Scene();
+  const shellDepth = new THREE.Mesh(
+    build.shell,
+    new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: shellMat.polygonOffset,
+      polygonOffsetFactor: shellMat.polygonOffsetFactor,
+      polygonOffsetUnits: shellMat.polygonOffsetUnits,
+    }),
+  );
+  shellDepth.frustumCulled = false;
+  shellDepth.renderOrder = 0;
+  posterScene.add(shellDepth);
+
+  const posterMats = build.patches.map(() => makePosterMaterial());
+  const posterMeshes = build.patches.map((patch, i) => {
+    const mesh = new THREE.Mesh(patch.geometry, posterMats[i]);
+    // Small enough to cull, and still: its sphere is computed once in
+    // ./geometry, and it is what the pointer is tested against first.
+    mesh.renderOrder = 1;
+    mesh.userData.poster = i;
+    posterScene.add(mesh);
+    return mesh;
+  });
+
   const resources: TunnelResources = {
     path,
     build,
     gridMat: makeGridMaterial(),
-    shellMat: makeShellMaterial(),
+    shellMat,
     poolMat,
     washMat,
     poolFrame,
-    beams,
-    beamMat: new THREE.LineBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-    }),
-    patchMats: build.patches.map(() => ({
-      lines: new THREE.LineBasicMaterial({
-        color: 0xcaf4ff,
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-      }),
-      fill: new THREE.MeshBasicMaterial({
-        color: 0x7fe3ff,
-        transparent: true,
-        opacity: 0,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    })),
+    posterScene,
+    posterMats,
+    posterMeshes,
   };
 
   cache.set(key, resources);

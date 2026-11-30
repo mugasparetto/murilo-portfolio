@@ -34,49 +34,6 @@ const FADE_FACTOR = /* glsl */ `
   float fade = 1.0 - smoothstep(uFogNear, uFogFar, vDepth);
 `;
 
-/**
- * The cutaway: one side of the tube taken out, so the camera can swing out to
- * the wall and past it and still see in.
- *
- * Only ever used on a straight — see ./stack, where the camera
- * swings round the first card to show the rest — so the tube there is one
- * axis, `uCutA` along `uCutT`, and "the side the camera is on" is a single
- * direction off it, `uCutN`. The wall is kept by how far round from that it
- * faces: all of it at a right angle or more, none of it within sixty degrees,
- * and a blend between, so the cut has no edge. `uCut` is how much of the cut
- * there is at all, run up and down with the swing.
- */
-const CUT_UNIFORMS = /* glsl */ `
-  uniform float uCut;
-  uniform vec3 uCutA;
-  uniform vec3 uCutT;
-  uniform vec3 uCutN;
-`;
-
-const CUT_VARYING = /* glsl */ `
-  varying vec3 vWorld;
-`;
-
-const CUT_VERTEX = /* glsl */ `
-  vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
-`;
-
-const CUT_FACTOR = /* glsl */ `
-  vec3 radial = vWorld - uCutA;
-  radial -= dot(radial, uCutT) * uCutT;
-  float facing = dot(radial, uCutN) / max(length(radial), 1e-3);
-  float keep = 1.0 - uCut * smoothstep(0.0, 0.5, facing);
-`;
-
-function cutUniforms() {
-  return {
-    uCut: { value: 0 },
-    uCutA: { value: new THREE.Vector3() },
-    uCutT: { value: new THREE.Vector3(0, 0, -1) },
-    uCutN: { value: new THREE.Vector3(1, 0, 0) },
-  };
-}
-
 /* ==========================================================================
    The wireframe
    ========================================================================== */
@@ -84,12 +41,10 @@ function cutUniforms() {
 const GRID_VERT = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
-  ${CUT_VARYING}
   varying vec3 vColor;
 
   void main() {
     vColor = color;
-    ${CUT_VERTEX}
     ${FADE_VERTEX}
   }
 `;
@@ -104,15 +59,12 @@ const GRID_VERT = /* glsl */ `
 const GRID_FRAG = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
-  ${CUT_UNIFORMS}
-  ${CUT_VARYING}
   uniform float uOpacity;
   varying vec3 vColor;
 
   void main() {
     ${FADE_FACTOR}
-    ${CUT_FACTOR}
-    gl_FragColor = vec4(vColor, uOpacity * fade * keep);
+    gl_FragColor = vec4(vColor, uOpacity * fade);
   }
 `;
 
@@ -132,7 +84,6 @@ export function makeGridMaterial() {
       // handover, so this grid arrives exactly as the About section's copy of
       // it leaves rather than on top of it.
       uOpacity: { value: 1 },
-      ...cutUniforms(),
     },
     vertexShader: GRID_VERT,
     fragmentShader: GRID_FRAG,
@@ -149,28 +100,18 @@ export function makeGridMaterial() {
 const SHELL_VERT = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
-  ${CUT_VARYING}
 
   void main() {
-    ${CUT_VERTEX}
     ${FADE_VERTEX}
   }
 `;
 
-/**
- * Wherever the cutaway has started to take the grid, the shell goes entirely:
- * a see-through wall has nothing behind its lines to hide the far side with.
- */
 const SHELL_FRAG = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
-  ${CUT_UNIFORMS}
-  ${CUT_VARYING}
   uniform vec3 uColor;
 
   void main() {
-    ${CUT_FACTOR}
-    if (keep < 0.98) discard;
     ${FADE_FACTOR}
     gl_FragColor = vec4(uColor * fade, 1.0);
   }
@@ -192,7 +133,6 @@ export function makeShellMaterial() {
       uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
       uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
       uColor: { value: new THREE.Color(TUNNEL.colorShell) },
-      ...cutUniforms(),
     },
     vertexShader: SHELL_VERT,
     fragmentShader: SHELL_FRAG,
@@ -455,6 +395,87 @@ export function makeFluidMaterial(rim: number, scale: number, fog = false) {
     vertexShader: FLUID_VERT,
     fragmentShader: FLUID_FRAG,
     transparent: true,
+    side: THREE.DoubleSide,
+  });
+}
+
+/* ==========================================================================
+   The posters
+   ========================================================================== */
+
+const POSTER_VERT = /* glsl */ `
+  ${FADE_VARYING}
+  varying vec2 vUv;
+
+  void main() {
+    vUv = uv;
+    ${FADE_VERTEX}
+  }
+`;
+
+/**
+ * A work's image, on its cells of the wall.
+ *
+ * Drawn after the post chain rather than inside it — see ../scene/Posters — so
+ * nothing here is graded: no bloom on a white page, no vignette, no grain. What
+ * it does carry is the tunnel's own fade, so a poster goes into the distance
+ * with the wall it hangs on, and over black that is a multiply.
+ *
+ * `uCrop` is the image's cover fit, offset then scale, so a picture of any
+ * shape fills the poster without being stretched. Until the image arrives the
+ * poster is a dark tile (`uReady` 0), so the cells it takes are never empty.
+ *
+ * The border is measured in screen pixels off the poster's edge, through the
+ * derivatives of its uv, so it is the same 2px however near or far the poster
+ * is and however steeply it is seen. The same distance antialiases the edge:
+ * the canvas has no MSAA and this pass is past SMAA.
+ */
+const POSTER_FRAG = /* glsl */ `
+  ${FADE_UNIFORMS}
+  ${FADE_VARYING}
+  uniform sampler2D uMap;
+  uniform vec4 uCrop;
+  uniform float uReady;
+  uniform float uHover;
+  uniform float uOpacity;
+  uniform float uBorder;
+  varying vec2 vUv;
+
+  void main() {
+    ${FADE_FACTOR}
+
+    vec3 img = texture2D(uMap, uCrop.xy + vUv * uCrop.zw).rgb;
+    vec3 col = mix(vec3(0.05), img, uReady);
+
+    // distance to the nearest edge, in device pixels
+    vec2 px = max(fwidth(vUv), vec2(1e-6));
+    vec2 d = min(vUv, 1.0 - vUv) / px;
+    float edge = min(d.x, d.y);
+
+    float border = 1.0 - smoothstep(uBorder - 0.5, uBorder + 0.5, edge);
+    col = mix(col, vec3(1.0), border * uHover);
+
+    gl_FragColor = vec4(col * fade, clamp(edge, 0.0, 1.0) * uOpacity);
+  }
+`;
+
+export function makePosterMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
+      uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
+      uMap: { value: null as THREE.Texture | null },
+      uCrop: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uReady: { value: 0 },
+      uHover: { value: 0 },
+      uOpacity: { value: 1 },
+      // 2 CSS px, the site's border; ../scene/Posters sets it per device pixel
+      uBorder: { value: 2 },
+    },
+    vertexShader: POSTER_VERT,
+    fragmentShader: POSTER_FRAG,
+    transparent: true,
+    depthWrite: false,
     side: THREE.DoubleSide,
   });
 }
