@@ -11,6 +11,8 @@ import * as THREE from "three";
 
 import { setPageCursor } from "@/app/helpers/cursor";
 
+import { aboutInteractive, onAboutVisibility } from "./aboutVisibility";
+
 // New exported handle type
 //
 // The readers all take an optional `out`. The collision loop calls them several
@@ -991,6 +993,10 @@ const PolygonSprite = forwardRef<SpriteHandle, PolygonSpriteProps>(
       const token = dragToken.current;
 
       const handlePointerDown = (event: PointerEvent) => {
+        // These listeners are on the document and the hit test is a raycast,
+        // so without this the face answers a press anywhere on the page its
+        // projection happens to land under — the Works tunnel included.
+        if (!aboutInteractive()) return;
         if (!enabledRef.current) return;
         if (!interactable.current) return;
         if (!meshRef.current) return;
@@ -1122,6 +1128,14 @@ const PolygonSprite = forwardRef<SpriteHandle, PolygonSpriteProps>(
         }
 
         if (dragOwner) return; // hover is meaningless mid-drag
+        if (!aboutInteractive()) {
+          // see handlePointerDown
+          if (isInsideRef.current) {
+            isInsideRef.current = false;
+            setPageCursor("default");
+          }
+          return;
+        }
         if (!meshRef.current) return;
         meshRef.current.updateWorldMatrix(true, false);
 
@@ -1200,6 +1214,26 @@ const PolygonSprite = forwardRef<SpriteHandle, PolygonSpriteProps>(
         }
       };
 
+      /**
+       * The face going out of reach lets go of everything: a piece still held
+       * when a wheel carries the page on would otherwise be dragged along into
+       * the tunnel, and a hover cursor would be left standing over a face that
+       * is no longer there. Checked on scroll as well as on the section's own
+       * crossing, because the tunnel takes over while the section is still on
+       * screen — see `aboutInteractive` — and a resting pointer sends no
+       * `pointermove` as the page moves under it. Cheap when idle: both
+       * branches below return straight away if nothing is held or hovered.
+       */
+      const handleVisibility = () => {
+        if (!isPressedRef.current && !isInsideRef.current) return;
+        if (aboutInteractive()) return;
+        abortDrag();
+        if (isInsideRef.current) {
+          isInsideRef.current = false;
+          setPageCursor("default");
+        }
+      };
+
       document.addEventListener("pointerdown", handlePointerDown);
       document.addEventListener("pointermove", handlePointerMove);
       document.addEventListener("pointerup", handlePointerUp);
@@ -1207,8 +1241,12 @@ const PolygonSprite = forwardRef<SpriteHandle, PolygonSpriteProps>(
       document.addEventListener("dragstart", handleDragStart);
       // Releasing outside the window never delivers a pointerup.
       window.addEventListener("blur", abortDrag);
+      const stopVisibility = onAboutVisibility(handleVisibility);
+      window.addEventListener("scroll", handleVisibility, { passive: true });
 
       return () => {
+        stopVisibility();
+        window.removeEventListener("scroll", handleVisibility);
         document.removeEventListener("pointerdown", handlePointerDown);
         document.removeEventListener("pointermove", handlePointerMove);
         document.removeEventListener("pointerup", handlePointerUp);
