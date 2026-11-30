@@ -762,7 +762,14 @@ export const GALLERY: TunnelPreset = (count) => {
       // before it (see ./geometry) — a rounding error short of that ring would
       // hang the whole poster a cell early.
       s: (cellAt(p.from) + cellAt(p.to)) / 2 + 0.01 * GRID_CELL,
-      card: { u: p.u, w: p.w, h: p.h },
+      card: {
+        u: p.u,
+        w: p.w,
+        h: p.h,
+        work: p.work,
+        image: p.image,
+        stretch: p.stretch,
+      },
     })),
     wallRun,
   );
@@ -912,11 +919,12 @@ export function worksOverlapVh() {
  * The selected preset's segments for `count` works.
  *
  * Asked for at least one card's worth, because every shape needs its first
- * straight — the curl opens onto it — and then any card past the count is taken
- * off. With no works that leaves the first straight empty, and a preset that
- * cannot grow leaves its spare straights empty. Empty meaning *not there*: no
- * patch is built for a card that is not on the path, so nothing downstream has
- * to know the CMS ran short.
+ * straight — the curl opens onto it — and then any card for a work past the
+ * count is taken off: the one it says it is for, or, for a card that does not
+ * say, its place in the list. With no works that leaves the first straight
+ * empty, and a preset that cannot grow leaves its spare straights empty. Empty
+ * meaning *not there*: no patch is built for a card that is not on the path, so
+ * nothing downstream has to know the CMS ran short.
  */
 function segmentsFor(count: number) {
   let k = 0;
@@ -924,7 +932,9 @@ function segmentsFor(count: number) {
   return TUNNEL_PRESETS[SELECTED_PRESET](Math.max(1, count)).map((seg) => {
     if (seg.card === undefined) return seg;
 
-    const kept = [seg.card].flat().filter(() => k++ < count);
+    const kept = [seg.card]
+      .flat()
+      .filter((card) => (card.work ?? k++) < count);
     return { ...seg, card: kept.length > 0 ? kept : undefined };
   });
 }
@@ -1012,9 +1022,10 @@ function warnAbout(t: Tunnel, count: number, want: number) {
   }
 
   // Only a preset that cannot grow runs out of slots — see {@link fixed}.
-  if (path.cards.length < count) {
+  const room = new Set(path.cards.map((card) => card.work)).size;
+  if (room < count) {
     console.warn(
-      `[works tunnel] Prismic has ${count} works and ${SELECTED_PRESET} has room for ${path.cards.length} — the rest are not shown. Pick a preset that grows.`,
+      `[works tunnel] Prismic has ${count} works and ${SELECTED_PRESET} has room for ${room} — the rest are not shown. Pick a preset that grows.`,
     );
   }
 
@@ -1275,10 +1286,11 @@ const moments = new Map<number, number[]>();
 const spans = new Map<number, number[]>();
 
 /**
- * Where the camera is when each poster counts as presented — {@link
- * POSTERS.view} cells short of its middle — as distances along the spine, in
- * work order. It is where the poster is best seen: where the HUD's tick for it
- * sits and where clicking that tick lands.
+ * Where the camera is when each work counts as presented — {@link
+ * POSTERS.view} cells short of the middle of its first poster, the one on the
+ * wall — as distances along the spine, in work order. It is where the work is
+ * best seen: where the HUD's tick for it sits and where clicking that tick
+ * lands. Its second picture is hung to be in view then too (see ./posters).
  *
  * Read off the cards rather than off the drawn patches, which snap to the
  * rings. On the gallery the two agree to a hair, by construction.
@@ -1289,7 +1301,10 @@ export function posterMoments(count: number): number[] {
 
   const path = tunnelPath(count);
   const cell = wallCell(TUNNEL.radial);
-  const out = path.cards.map((card) => card.s - POSTERS.view * cell);
+  const out = path.cards
+    .filter((card) => card.image === 0)
+    .sort((a, b) => a.work - b.work)
+    .map((card) => card.s - POSTERS.view * cell);
 
   moments.set(count, out);
   return out;

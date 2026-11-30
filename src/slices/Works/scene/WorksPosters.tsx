@@ -37,7 +37,7 @@ import { workLive, workTitle, workYear, type WorkItem } from "./works";
  * ── The buttons ───────────────────────────────────────────────────────────
  *
  * The nav's: the white Contact pill for "view project", an outlined one beside
- * it for "live site" — left out when the work has none. Their labels roll
+ * it for "live website" — left out when the work has none. Their labels roll
  * like the nav's links, and their arrows fly through like the hero CTA's.
  * They sit side by side under the name and fade with it: only there to be
  * clicked, or tabbed to, while their work is up (`data-on`, `data-shown`).
@@ -169,10 +169,10 @@ function PosterActions({ index, item }: { index: number; item: WorkItem }) {
           href={live}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`Visit the live site: ${title} (opens in a new tab)`}
+          aria-label={`Visit the live website: ${title} (opens in a new tab)`}
           className={`${BUTTON} bg-black text-white`}
         >
-          <Roll>Live site</Roll>
+          <Roll>Live website</Roll>
           <Fly dir={[1, -1]} icon={ArrowUpRight} />
         </a>
       )}

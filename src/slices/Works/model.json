@@ -29,6 +29,7 @@
                       "id": "work",
                       "fields": [
                         "thumbnail",
+                        "thumbnail_secondary",
                         "title",
                         "year",
                         "live_url"

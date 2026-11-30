@@ -53,9 +53,10 @@ export function lerp(a: number, b: number, t: number) {
  * those cells. See ./posters for the dials that place them on the gallery.
  *
  * Content is deliberately not written here: the slice fills each slot from
- * Prismic in order. What lives on the path is where a poster *is*, which is a
- * fact about the tunnel; what is in it is a fact about the CMS, and the two
- * change for different reasons.
+ * Prismic. What lives on the path is where a poster *is*, which is a fact
+ * about the tunnel; what is in it is a fact about the CMS, and the two change
+ * for different reasons. All a card says is *which* of the works it is for,
+ * and which of that work's pictures — a work can hang more than one.
  */
 export type TunnelCard = {
   /** fraction along this segment, 0 to 1 */
@@ -66,6 +67,20 @@ export type TunnelCard = {
   w?: number;
   /** cells along it */
   h?: number;
+  /**
+   * The work it shows. Left out, the cards are the works in their order along
+   * the spine, one each.
+   */
+  work?: number;
+  /** which of the work's pictures: 0, the first, unless it says */
+  image?: number;
+  /**
+   * How many times its own length the picture is drawn along the tunnel, 1 by
+   * default. Seen from down the middle, a picture on the ceiling or the floor
+   * is squeezed to a fraction of its height, so it is drawn out to make up
+   * for it — the way words painted on a road are.
+   */
+  stretch?: number;
 };
 
 /**
@@ -156,6 +171,10 @@ export type CompiledCard = {
   u: number;
   w: number;
   h: number;
+  /** the work it shows, and which of its pictures — see {@link TunnelCard} */
+  work: number;
+  image: number;
+  stretch: number;
 };
 
 export type CompiledPath = {
@@ -164,7 +183,7 @@ export type CompiledPath = {
   total: number;
   /** its length in scroll weight — the sum of len * pace */
   weight: number;
-  /** in order along the spine, which is the order the works fill them in */
+  /** in order along the spine, each saying which work it is for */
   cards: CompiledCard[];
   /** distance along the spine of the fluid surface, or null for no pool */
   pool: number | null;
@@ -317,6 +336,10 @@ export function compile(
         u: cd.u === undefined ? 0.22 : cd.u,
         w: Math.max(1, Math.round(cd.w === undefined ? 3 : cd.w)),
         h: Math.max(1, Math.round(cd.h === undefined ? 2 : cd.h)),
+        // numbered below, once they are in order, if the card does not say
+        work: cd.work === undefined ? -1 : Math.max(0, Math.floor(cd.work)),
+        image: cd.image === undefined ? 0 : Math.max(0, Math.floor(cd.image)),
+        stretch: cd.stretch === undefined ? 1 : Math.max(0.1, cd.stretch),
       });
     }
 
@@ -337,6 +360,11 @@ export function compile(
   // A stable sort, so two posters level with each other keep the order they
   // were written in.
   cards.sort((a, b) => a.s - b.s);
+
+  // A card that does not say which work it is for is the next one along.
+  cards.forEach((cd, i) => {
+    if (cd.work < 0) cd.work = i;
+  });
 
   const path: CompiledPath = {
     segs,

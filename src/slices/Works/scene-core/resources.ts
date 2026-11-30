@@ -63,7 +63,10 @@ export type TunnelResources = {
    * curl is still hidden by the wall in front of it.
    */
   posterScene: THREE.Scene;
-  /** one per card on the path, in the same order, each with its own image */
+  /**
+   * One per card on the path, in the same order, each with its own image. A
+   * mesh's `userData.poster` is the work it shows — a work can have several.
+   */
   posterMats: THREE.ShaderMaterial[];
   posterMeshes: THREE.Mesh[];
 };
@@ -144,7 +147,7 @@ export function tunnelResources(
     // Small enough to cull, and still: its sphere is computed once in
     // ./geometry, and it is what the pointer is tested against first.
     mesh.renderOrder = 1;
-    mesh.userData.poster = i;
+    mesh.userData.poster = patch.work;
     posterScene.add(mesh);
     return mesh;
   });

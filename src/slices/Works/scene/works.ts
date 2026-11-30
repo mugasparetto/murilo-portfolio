@@ -35,17 +35,30 @@ export function workTitle(item: WorkItem) {
   return workData(item)?.title ?? "Untitled";
 }
 
-/**
- * The poster's picture: the work's thumbnail, at a width that holds up at the
- * nearest a poster is seen on a large screen, and never scaled up past the
- * original.
- */
-export function workImage(item: WorkItem) {
-  const thumb = workData(item)?.thumbnail;
+/** a work's pictures, one per poster it hangs — see ../scene-core/posters */
+export type WorkImages = readonly (string | null)[];
 
-  return thumb && isFilled.image(thumb)
-    ? asImageSrc(thumb, { w: 1600, fit: "max" })
+/** an image field, at a width that holds up at the nearest a poster is seen */
+function posterSrc(field: Content.WorkDocumentData["thumbnail"] | undefined) {
+  return field && isFilled.image(field)
+    ? asImageSrc(field, { w: 1600, fit: "max" })
     : null;
+}
+
+/**
+ * The posters' pictures, in the order the gallery hangs them: the thumbnail
+ * on the wall, then the secondary thumbnail on the ceiling or the floor — or
+ * the thumbnail again, for a work that has no second. Never scaled up past the
+ * original.
+ *
+ * Both have to be among the fields the slice's link fetches (../model.json),
+ * or they never arrive.
+ */
+export function workImages(item: WorkItem): WorkImages {
+  const data = workData(item);
+  const wall = posterSrc(data?.thumbnail);
+
+  return [wall, posterSrc(data?.thumbnail_secondary) ?? wall];
 }
 
 /** the live site, or null when the work has none */

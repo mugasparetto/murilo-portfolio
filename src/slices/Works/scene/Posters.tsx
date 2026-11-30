@@ -15,6 +15,7 @@ import {
   posterTitle,
   posterView,
 } from "./posterDom";
+import type { WorkImages } from "./works";
 
 /**
  * The works, as posters on the tunnel's wall.
@@ -40,13 +41,18 @@ import {
  *
  * ── What goes with them ───────────────────────────────────────────────────
  *
- * Pointed at, a poster shows a white border, which is in its shader. Which
- * poster is pointed at is worked out here, by testing the pointer against the
- * posters each frame — not only when it moves, because the posters move under
- * a still pointer as the page scrolls. Clicking a poster follows its view
- * link. On a touch screen there is nothing to point with, so a tap picks a
- * poster, and a second tap on it opens it. The pointer on a work's buttons,
- * or the keyboard's focus in them, shows its poster the same way.
+ * A work hangs two posters — one on a wall, one on the ceiling or the floor —
+ * and everything below is by work, not by poster: pointing at either lights
+ * both.
+ *
+ * Pointed at, a work's posters show a white border, which is in their shader.
+ * Which work is pointed at is worked out here, by testing the pointer against
+ * the posters each frame — not only when it moves, because the posters move
+ * under a still pointer as the page scrolls. Clicking a poster follows its
+ * work's view link. On a touch screen there is nothing to point with, so a tap
+ * picks a work, and a second tap on either of its posters opens it. The
+ * pointer on a work's buttons, or the keyboard's focus in them, shows its
+ * posters the same way.
  *
  * And the work that is up in the middle of the tunnel — its name, year and
  * buttons (see ./WorksPosters): only ever the one the flight has up (see
@@ -139,7 +145,7 @@ export default function Posters({
 }: {
   radial: number;
   count: number;
-  images: (string | null)[];
+  images: readonly WorkImages[];
 }) {
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
@@ -170,14 +176,18 @@ export default function Posters({
     tap: null as { x: number; y: number } | null,
   });
 
-  /** what the frame loop has decided and written, so it writes only changes */
+  /**
+   * What the frame loop has decided and written, so it writes only changes.
+   * `hovered`, `selected` and `active` are works; `ready` and `hover` are per
+   * poster, and `shown` and `on` per work's buttons.
+   */
   const ui = useRef({
-    /** the poster under the pointer, and when it last was */
+    /** the work under the pointer, and when it last was */
     hovered: -1,
     hoveredAt: 0,
-    /** the poster a tap picked */
+    /** the work a tap picked */
     selected: -1,
-    /** the one showing its border */
+    /** the one whose posters show their border */
     active: -1,
     cursor: false,
     title: -1,
@@ -197,7 +207,10 @@ export default function Posters({
     const anisotropy = gl.capabilities.getMaxAnisotropy();
 
     live.posterMats.forEach((mat, i) => {
-      const url = images[i];
+      const patch = live.build.patches[i];
+      const pics = images[patch.work];
+      // a work without a picture for this poster hangs its first again
+      const url = pics?.[patch.image] ?? pics?.[0];
       if (!url) return;
 
       loadTexture(url, anisotropy).then(
@@ -207,7 +220,7 @@ export default function Posters({
           mat.uniforms.uMap.value = tex;
           cover(
             tex.image as { width: number; height: number },
-            live.build.patches[i].aspect,
+            patch.aspect,
             mat.uniforms.uCrop.value,
           );
           ui.current.ready[i] = 1;
@@ -288,7 +301,9 @@ export default function Posters({
     if (!live) return;
 
     const { posterMats, posterMeshes, build } = live;
+    /** posters, and works */
     const n = posterMeshes.length;
+    const works = count;
     const u = ui.current;
     const p = pointer.current;
     const dt = Math.min(0.1, delta);
@@ -328,7 +343,7 @@ export default function Posters({
     };
 
     if (!flight.active || flight.submersion > 0.5) {
-      for (let i = 0; i < n; i++) show(i, false, false);
+      for (let i = 0; i < works; i++) show(i, false, false);
       setTitle(-1);
       setCursor(false);
       u.hovered = u.selected = u.active = -1;
@@ -342,7 +357,7 @@ export default function Posters({
 
     scratch.fwd.set(0, 0, -1).transformDirection(camera.matrixWorld);
 
-    /** the poster under a point on the screen, nearest first, or -1 */
+    /** the work whose poster is under a point on the screen, nearest first, or -1 */
     const pick = (x: number, y: number) => {
       scratch.ndc.set((x / size.width) * 2 - 1, -(y / size.height) * 2 + 1);
       scratch.raycaster.setFromCamera(scratch.ndc, camera);
@@ -383,7 +398,7 @@ export default function Posters({
       else u.selected = hit;
     }
 
-    const focused = posterFocus.index < n ? posterFocus.index : -1;
+    const focused = posterFocus.index < works ? posterFocus.index : -1;
     const active =
       u.hovered >= 0 ? u.hovered : focused >= 0 ? focused : u.selected;
     u.active = active;
@@ -393,6 +408,9 @@ export default function Posters({
     // ── The posters, and their buttons ──────────────────────────────────
     const ratio = gl.getPixelRatio();
     const fade = 1 - flight.submersion;
+
+    /** whether any of the picked work's posters is still worth pointing at */
+    let selectedInView = false;
 
     for (let i = 0; i < n; i++) {
       const mat = posterMats[i];
@@ -407,7 +425,12 @@ export default function Posters({
         dt,
         READY_EASE,
       );
-      const hover = approach(u.hover[i], i === active ? 1 : 0, dt, HOVER_EASE);
+      const hover = approach(
+        u.hover[i],
+        patch.work === active ? 1 : 0,
+        dt,
+        HOVER_EASE,
+      );
       u.hover[i] = hover;
 
       mat.uniforms.uReady.value = ready;
@@ -415,16 +438,18 @@ export default function Posters({
       mat.uniforms.uOpacity.value = fade;
       mat.uniforms.uBorder.value = BORDER_PX * ratio;
 
-      // A tap's pick lets go once its poster's middle is behind the camera,
-      // or so far into the fog it is not worth pointing at.
-      if (i === u.selected) {
+      if (patch.work === u.selected) {
         const depth = scratch.p
           .copy(patch.centre)
           .sub(camera.position)
           .dot(scratch.fwd);
-        if (depth <= near || depth >= reach * PICK_REACH) u.selected = -1;
+        if (depth > near && depth < reach * PICK_REACH) selectedInView = true;
       }
     }
+
+    // A tap's pick lets go once the middle of each of its work's posters is
+    // behind the camera, or so far into the fog it is not worth pointing at.
+    if (!selectedInView) u.selected = -1;
 
     // ── The work that is up ─────────────────────────────────────────────
     //
@@ -442,7 +467,7 @@ export default function Posters({
 
     setTitle(title);
 
-    for (let i = 0; i < n; i++) show(i, i === title, i === title);
+    for (let i = 0; i < works; i++) show(i, i === title, i === title);
   }, 0.6);
 
   // ── The pass ──────────────────────────────────────────────────────────
