@@ -40,22 +40,21 @@ import {
  *
  * ── What goes with them ───────────────────────────────────────────────────
  *
- * Pointed at, a poster shows a white border and its two buttons, live site
- * and view project. The border is in the poster's shader. The buttons are
- * markup (see ./WorksPosters), placed here every frame on the poster's
- * middle. Which poster is pointed at is worked out here too, by testing the
- * pointer against the posters each frame — not only when it moves, because
- * the posters move under a still pointer as the page scrolls. Clicking a
- * poster follows its view link. On a touch screen there is nothing to point
- * with, so a tap picks a poster and shows its buttons, and a second tap on it
- * opens it. A button with the keyboard's focus shows its poster the same way.
+ * Pointed at, a poster shows a white border, which is in its shader. Which
+ * poster is pointed at is worked out here, by testing the pointer against the
+ * posters each frame — not only when it moves, because the posters move under
+ * a still pointer as the page scrolls. Clicking a poster follows its view
+ * link. On a touch screen there is nothing to point with, so a tap picks a
+ * poster, and a second tap on it opens it. The pointer on a work's buttons,
+ * or the keyboard's focus in them, shows its poster the same way.
  *
- * And the work's name, in the middle of the tunnel: the one pointed at, or
- * failing that, the one the flight has up (see `posterSpans` in
- * ../scene-core/presets).
+ * And the work that is up in the middle of the tunnel — its name, year and
+ * buttons (see ./WorksPosters): only ever the one the flight has up (see
+ * `posterSpans` in ../scene-core/presets). Pointing at a poster does not
+ * change it.
  *
  * Runs its logic at 0.6, after <Scene /> has placed the camera at 0.5, so the
- * buttons are placed against the same camera the frame is drawn with.
+ * posters are tested against the same camera the frame is drawn with.
  */
 
 /** time constants of the eases, in seconds */
@@ -65,12 +64,6 @@ const READY_EASE = 0.3;
 /** how long the pointer can be off a poster before it stops counting as on */
 const LEAVE_GRACE = 0.15;
 
-/** the least room kept between a poster's buttons and the screen's edge, px */
-const MARGIN = 16;
-
-/** how far round a poster's buttons the pointer still counts as on them, px */
-const BUTTON_SLOP = 12;
-
 /**
  * How far into the fog a poster can be and still be pointed at, as a share of
  * the fog's reach. Past this it is too dim to be worth a border.
@@ -78,10 +71,11 @@ const BUTTON_SLOP = 12;
 const PICK_REACH = 0.7;
 
 /** the site's border, in CSS px — see the poster shader */
-const BORDER_PX = 2;
+const BORDER_PX = 4;
 
 /** what a link, a field or a button looks like to the pointer */
-const INTERACTIVE = "a, button, input, select, textarea, label, [role='button']";
+const INTERACTIVE =
+  "a, button, input, select, textarea, label, [role='button']";
 
 /**
  * The images, by URL, kept for the life of the page like the rest of the
@@ -138,8 +132,6 @@ function cover(
 const approach = (from: number, to: number, dt: number, tc: number) =>
   from + (to - from) * (1 - Math.exp(-dt / tc));
 
-type Box = { x: number; y: number; w: number; h: number };
-
 export default function Posters({
   radial,
   count,
@@ -170,6 +162,8 @@ export default function Posters({
     in: false,
     /** over a link or a button that is not a poster's */
     blocked: false,
+    /** the work whose buttons it is over, or -1 */
+    over: -1,
     /** whether the last press was a finger */
     touch: false,
     /** a tap still to be tested against the posters, in client px */
@@ -183,16 +177,15 @@ export default function Posters({
     hoveredAt: 0,
     /** the poster a tap picked */
     selected: -1,
-    /** the one showing its border and buttons */
+    /** the one showing its border */
     active: -1,
     cursor: false,
     title: -1,
     ready: [] as number[],
     hover: [] as number[],
+    /** what has been written to the buttons */
     shown: [] as boolean[],
     on: [] as boolean[],
-    box: [] as Box[],
-    placed: [] as string[],
   });
 
   // ── The pictures ──────────────────────────────────────────────────────
@@ -241,8 +234,11 @@ export default function Posters({
       p.in = true;
 
       const t = e.target instanceof Element ? e.target : null;
-      p.blocked =
-        !!t?.closest(INTERACTIVE) && !t.closest("[data-poster-actions]");
+      const actions = t?.closest("[data-poster-actions]");
+      p.over = actions
+        ? Number(actions.getAttribute("data-poster-actions"))
+        : -1;
+      p.blocked = !!t?.closest(INTERACTIVE) && !actions;
     };
 
     const onLeave = () => {
@@ -362,22 +358,13 @@ export default function Posters({
 
     // ── What is pointed at ──────────────────────────────────────────────
     //
-    // On a poster's buttons counts as on the poster, so the pointer can go
-    // from one to the other without the buttons going. They are only ever
-    // on screen for the poster that is active, so that is the one to test.
+    // On a work's buttons counts as on its poster. They only take the pointer
+    // while their work is up, but a pointer that has not moved since may
+    // still be reported over them, so only while they are.
     let under = -1;
 
     if (p.in && !p.blocked) {
-      const box = u.active >= 0 ? u.box[u.active] : undefined;
-      const onButtons =
-        box !== undefined &&
-        u.shown[u.active] &&
-        p.x >= box.x - BUTTON_SLOP &&
-        p.x <= box.x + box.w + BUTTON_SLOP &&
-        p.y >= box.y - BUTTON_SLOP &&
-        p.y <= box.y + box.h + BUTTON_SLOP;
-
-      under = onButtons ? u.active : pick(p.x, p.y);
+      under = p.over >= 0 && u.on[p.over] ? p.over : pick(p.x, p.y);
     }
 
     const now = state.clock.elapsedTime;
@@ -428,69 +415,34 @@ export default function Posters({
       mat.uniforms.uOpacity.value = fade;
       mat.uniforms.uBorder.value = BORDER_PX * ratio;
 
-      // The buttons go on the poster's middle, kept on the screen. Not at all
-      // while the middle is behind the camera, or so far into the fog it is
-      // not worth pointing at.
-      const depth = scratch.p
-        .copy(patch.centre)
-        .sub(camera.position)
-        .dot(scratch.fwd);
-
-      const shown = depth > near && depth < reach * PICK_REACH;
-      show(i, shown, shown && i === active);
-
-      if (!shown) {
-        if (i === u.selected) u.selected = -1;
-        continue;
-      }
-
-      const el = posterActions(i);
-      if (!el) continue;
-
-      scratch.p.copy(patch.centre).project(camera);
-
-      const box = (u.box[i] ??= { x: 0, y: 0, w: 0, h: 0 });
-      // read once it is on screen, which is the first time it has a size
-      if (box.w === 0) {
-        box.w = el.offsetWidth;
-        box.h = el.offsetHeight;
-      }
-
-      const cx = (scratch.p.x * 0.5 + 0.5) * size.width;
-      const cy = (-scratch.p.y * 0.5 + 0.5) * size.height;
-      box.x = Math.min(
-        Math.max(cx - box.w / 2, MARGIN),
-        size.width - box.w - MARGIN,
-      );
-      box.y = Math.min(
-        Math.max(cy - box.h / 2, MARGIN),
-        size.height - box.h - MARGIN,
-      );
-
-      const placed = `translate3d(${box.x.toFixed(1)}px,${box.y.toFixed(1)}px,0)`;
-      if (u.placed[i] !== placed) {
-        el.style.transform = placed;
-        u.placed[i] = placed;
+      // A tap's pick lets go once its poster's middle is behind the camera,
+      // or so far into the fog it is not worth pointing at.
+      if (i === u.selected) {
+        const depth = scratch.p
+          .copy(patch.centre)
+          .sub(camera.position)
+          .dot(scratch.fwd);
+        if (depth <= near || depth >= reach * PICK_REACH) u.selected = -1;
       }
     }
 
-    // ── The name in the middle ──────────────────────────────────────────
+    // ── The work that is up ─────────────────────────────────────────────
     //
-    // The one pointed at, or else the one the flight has up — see
-    // `posterSpans` in ../scene-core/presets, which the HUD counts by too.
-    let title = active;
-
-    if (title < 0) {
-      const spans = posterSpans(count);
-      for (let i = 0; i + 1 < spans.length; i++) {
-        if (flight.s >= spans[i] && flight.s < spans[i + 1]) {
-          title = i;
-          break;
-        }
+    // Only ever the one the flight has up — see `posterSpans` in
+    // ../scene-core/presets, which the HUD counts by too. Pointing at a
+    // poster lights its border and nothing else.
+    let title = -1;
+    const spans = posterSpans(count);
+    for (let i = 0; i + 1 < spans.length; i++) {
+      if (flight.s >= spans[i] && flight.s < spans[i + 1]) {
+        title = i;
+        break;
       }
     }
 
     setTitle(title);
+
+    for (let i = 0; i < n; i++) show(i, i === title, i === title);
   }, 0.6);
 
   // ── The pass ──────────────────────────────────────────────────────────

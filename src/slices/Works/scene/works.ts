@@ -54,3 +54,8 @@ export function workLive(item: WorkItem) {
 
   return live && isFilled.link(live) ? asLink(live) : null;
 }
+
+/** the year the work is from, as written, or null when it has none */
+export function workYear(item: WorkItem) {
+  return workData(item)?.year?.trim() || null;
+}

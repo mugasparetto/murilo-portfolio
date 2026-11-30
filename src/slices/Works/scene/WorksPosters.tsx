@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  useEffect,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { PrismicNextLink } from "@prismicio/next";
 
 import { measure, type Layout } from "@/slices/Hero/scene/Name";
@@ -16,46 +11,44 @@ import {
   publishPosterTitle,
   publishPosterView,
 } from "./posterDom";
-import { workLive, workTitle, type WorkItem } from "./works";
+import { workLive, workTitle, workYear, type WorkItem } from "./works";
 
 /**
- * What goes with the posters on the tunnel's wall: the two buttons each one
- * shows when it is pointed at, and the work's name in the middle of the
- * tunnel. The posters themselves are geometry — see ./Posters, which is also
- * what places the buttons and picks the name, every frame, through the
- * elements published to ./posterDom. Nothing here is positioned by React.
+ * What goes with the posters on the tunnel's wall: the work's name in the
+ * middle of the tunnel, its year over it and its two buttons under it. The
+ * posters themselves are geometry — see ./Posters, which is also what picks
+ * the work that is up, every frame, through the elements published to
+ * ./posterDom. Nothing here is switched by React.
  *
- * Both layers are laid over the canvas, in the *canvas's* box rather than the
- * viewport's: `100vh` and `innerHeight` are an address bar apart on iOS, and
- * the buttons are placed by projecting against a camera whose aspect came from
- * the canvas.
- *
- * ── The buttons ───────────────────────────────────────────────────────────
- *
- * The nav's: the white Contact pill for "view project", an outlined one beside
- * it for "live site" — left out when the work has none. Their labels roll
- * like the nav's links, and their arrows fly through like the hero CTA's. They
- * are stacked, one over the other, which keeps them inside a wall poster seen
- * at a slant, and the group sits on the poster's middle and is only there to be clicked while the
- * poster is pointed at (`data-on`); it is in the tab order whenever the poster
- * is on screen (`data-shown`), and a focused button shows its poster as
- * pointed at.
+ * The layer is laid over the canvas, in the *canvas's* box rather than the
+ * viewport's: `100vh` and `innerHeight` are an address bar apart on iOS.
  *
  * ── The name ──────────────────────────────────────────────────────────────
  *
  * Solid caps in Monument Extended, as the hero name and the section titles
  * are set, but without their stroked echoes — centred on the far end of the
- * tunnel, which on the gallery is the middle of the screen. One per work,
- * stacked; the one that is up has `data-on`, the one that just went has
- * `data-out`, and the change rolls like the nav's links: the next drops in
- * from the top as the last drops out of the bottom.
+ * tunnel, which on the gallery is the middle of the screen. The year sits
+ * over it in the HUD's small caps, out of the way of that centring. One block
+ * per work, stacked; the one that is up has `data-on`, the one that just went
+ * has `data-out`, and the change rolls like the nav's links: the next drops
+ * in from the top as the last drops out of the bottom, the year and the name
+ * each in a clip of their own.
+ *
+ * ── The buttons ───────────────────────────────────────────────────────────
+ *
+ * The nav's: the white Contact pill for "view project", an outlined one beside
+ * it for "live site" — left out when the work has none. Their labels roll
+ * like the nav's links, and their arrows fly through like the hero CTA's.
+ * They sit side by side under the name and fade with it: only there to be
+ * clicked, or tabbed to, while their work is up (`data-on`, `data-shown`).
+ * The pointer or the keyboard's focus on them lights their poster's border.
  */
 
 export type WorksPostersProps = {
   works: WorkItem[];
 };
 
-/** both layers: over the canvas, and transparent to the pointer themselves */
+/** over the canvas, and transparent to the pointer itself */
 const LAYER =
   "pointer-events-none fixed inset-0 z-10 h-screen w-full overflow-hidden";
 
@@ -156,7 +149,7 @@ function PosterActions({ index, item }: { index: number; item: WorkItem }) {
         if (next instanceof Node && e.currentTarget.contains(next)) return;
         if (posterFocus.index === index) posterFocus.index = -1;
       }}
-      className="invisible absolute top-0 left-0 flex flex-col items-stretch gap-2 opacity-0 transition-opacity duration-300 ease-out will-change-transform focus-within:pointer-events-auto focus-within:opacity-100 data-on:pointer-events-auto data-on:opacity-100 data-shown:visible motion-reduce:transition-none"
+      className="invisible absolute top-full left-1/2 mt-6 grid grid-flow-col auto-cols-fr w-max -translate-x-1/2 items-center gap-3 opacity-0 transition-opacity duration-300 ease-out focus-within:pointer-events-auto focus-within:opacity-100 data-on:pointer-events-auto data-on:opacity-100 data-on:delay-150 data-shown:visible motion-reduce:transition-none md:mt-8"
     >
       <PrismicNextLink
         ref={(el: HTMLAnchorElement | null) => {
@@ -197,8 +190,9 @@ const FACE = '800 100px "Monument Extended"';
  */
 const PAD = 0.08;
 
-function PosterTitle({ index, text }: { index: number; text: string }) {
-  const caps = text.trim().toUpperCase();
+function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
+  const caps = workTitle(item).trim().toUpperCase();
+  const year = workYear(item);
   const [layout, setLayout] = useState<Layout | null>(null);
 
   // measured in the real face, so wait for it if it is not in yet
@@ -234,46 +228,51 @@ function PosterTitle({ index, text }: { index: number; text: string }) {
           : undefined
       }
     >
+      {year && (
+        <div
+          aria-hidden
+          className="poster-roll absolute bottom-full left-1/2 mb-3 w-max -translate-x-1/2 md:mb-4"
+        >
+          <span className="block text-xs leading-none tracking-[0.2em] text-white/70 tabular-nums md:text-sm">
+            {year}
+          </span>
+        </div>
+      )}
+
       {layout && (
         // As wide as a cap height of a tenth of the screen's height makes it,
         // but never more than the middle of the screen between the posters:
         // a long name comes down in size rather than running onto them.
-        <svg
-          viewBox={`${-layout.inkW / 2} ${-layout.cap * PAD} ${layout.inkW} ${layout.cap * (1 + 2 * PAD)}`}
-          className="block h-auto w-[min(84vw,calc(9vw*var(--ratio)))] overflow-visible md:w-[min(44vw,calc(10vh*var(--ratio)))]"
-        >
-          <text
-            x={layout.origins[0]}
-            y={layout.baselines[0]}
-            fill="#fff"
-            fontFamily='"Monument Extended", sans-serif'
-            fontWeight={800}
-            fontSize={100}
+        <div aria-hidden className="poster-roll">
+          <svg
+            viewBox={`${-layout.inkW / 2} ${-layout.cap * PAD} ${layout.inkW} ${layout.cap * (1 + 2 * PAD)}`}
+            className="block h-auto w-[min(84vw,calc(9vw*var(--ratio)))] overflow-visible md:w-[min(44vw,calc(10vh*var(--ratio)))]"
           >
-            {caps}
-          </text>
-        </svg>
+            <text
+              x={layout.origins[0]}
+              y={layout.baselines[0]}
+              fill="#fff"
+              fontFamily='"Monument Extended", sans-serif'
+              fontWeight={800}
+              fontSize={100}
+            >
+              {caps}
+            </text>
+          </svg>
+        </div>
       )}
+
+      <PosterActions index={index} item={item} />
     </div>
   );
 }
 
 export default function WorksPosters({ works }: WorksPostersProps) {
   return (
-    <>
-      {/* The names: the posters' buttons go over them. Hidden from assistive
-          tech, which has each name on the buttons already. */}
-      <div aria-hidden className={LAYER}>
-        {works.map((item, i) => (
-          <PosterTitle key={i} index={i} text={workTitle(item)} />
-        ))}
-      </div>
-
-      <div className={LAYER}>
-        {works.map((item, i) => (
-          <PosterActions key={i} index={i} item={item} />
-        ))}
-      </div>
-    </>
+    <div className={LAYER}>
+      {works.map((item, i) => (
+        <PosterTitle key={i} index={i} item={item} />
+      ))}
+    </div>
   );
 }

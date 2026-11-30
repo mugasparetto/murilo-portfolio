@@ -4,15 +4,13 @@
  * The handle between the posters' markup and the frame loop that drives it.
  *
  * The posters themselves are geometry (see ./Posters), but what goes with
- * them is DOM: the two buttons a poster shows when it is pointed at, and the
- * work's name in the middle of the tunnel. Where the buttons go is a 3D
- * question — the middle of a poster on the wall, wherever the camera has got
- * to — so it is only known inside a `useFrame`, and which name is up changes
- * with the flight. So the markup publishes its elements here on mount and
- * <Posters />, inside the <Canvas />, writes their transforms and attributes
- * straight onto them, the way the hero's name and its driver meet. Routing a
- * per-frame transform through React state would re-render every poster's
- * buttons sixty times a second to move one box.
+ * them is DOM: the work's name, year and two buttons in the middle of the
+ * tunnel. Which work is up is a question of the flight and of which poster the
+ * pointer is on — a 3D question, only answered inside a `useFrame`. So the
+ * markup publishes its elements here on mount and <Posters />, inside the
+ * <Canvas />, writes their attributes straight onto them, the way the hero's
+ * name and its driver meet, rather than re-rendering through React state
+ * every frame.
  *
  * Module-scoped: there is only ever one Works section, and its posters are
  * numbered by the path the tunnel is compiled from, which is compiled for as
