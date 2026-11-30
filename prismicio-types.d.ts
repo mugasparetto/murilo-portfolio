@@ -150,6 +150,17 @@ interface WorkDocumentData {
   thumbnail: prismic.ImageField<never>;
 
   /**
+   * Thumbnail secondary field in *Work*
+   *
+   * - **Field Type**: Image
+   * - **Placeholder**: *None*
+   * - **API ID Path**: work.thumbnail_secondary
+   * - **Tab**: Main
+   * - **Documentation**: https://prismic.io/docs/fields/image
+   */
+  thumbnail_secondary: prismic.ImageField<never>;
+
+  /**
    * Title field in *Work*
    *
    * - **Field Type**: Text

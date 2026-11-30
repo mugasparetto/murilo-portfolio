@@ -58,8 +58,14 @@ export type PosterPatch = {
   /** the middle of its face, and the way it faces: in towards the axis */
   centre: THREE.Vector3;
   inward: THREE.Vector3;
-  /** its image's width over its height, as hung — for the cover fit */
+  /**
+   * its image's width over its height, as hung and with its stretch along the
+   * tunnel taken out — the shape the cover fit crops the picture to
+   */
   aspect: number;
+  /** the work it shows, and which of that work's pictures */
+  work: number;
+  image: number;
 };
 
 /**
@@ -367,8 +373,9 @@ function buildPatches(
     geometry.setIndex(index);
     geometry.computeBoundingSphere();
 
-    // the image's shape, for its cover fit: its x and y as world lengths
-    const lengthAlong = sValues[b] - sValues[a];
+    // the image's shape, for its cover fit: its x and y as world lengths,
+    // the length along the tunnel as the picture covers it once drawn out
+    const lengthAlong = (sValues[b] - sValues[a]) / cd.stretch;
     const lengthAround = (cd.w * 2 * Math.PI * tube) / radial;
 
     return {
@@ -382,6 +389,8 @@ function buildPatches(
       aspect: xAxis.along
         ? lengthAlong / lengthAround
         : lengthAround / lengthAlong,
+      work: cd.work,
+      image: cd.image,
     };
   });
 }

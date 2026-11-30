@@ -7,7 +7,7 @@ import { SliceComponentProps } from "@prismicio/react";
 import { useSceneRegistry } from "@/app/hooks/SceneRegistry";
 
 import Scene from "./scene/Scene";
-import { linkedWorks, workImage, workTitle } from "./scene/works";
+import { linkedWorks, workImages, workTitle } from "./scene/works";
 import WorksHud from "./scene/WorksHud";
 import WorksPosters from "./scene/WorksPosters";
 import {
@@ -46,13 +46,24 @@ const Works: FC<WorksProps> = ({ slice }) => {
   const count = works.length;
 
   /**
-   * Each poster's picture, in work order. Kept by value rather than by the
-   * array's identity, so the scene is only registered again when a picture
-   * actually changes.
+   * Each work's pictures, in work order: the one for its wall poster, then
+   * its second. Kept by value rather than by the array's identity, so the
+   * scene is only registered again when a picture actually changes.
    */
-  const imageKey = works.map((item) => workImage(item) ?? "").join("\n");
+  const imageKey = works
+    .map((item) =>
+      workImages(item)
+        .map((url) => url ?? "")
+        .join("\t"),
+    )
+    .join("\n");
   const images = useMemo(
-    () => (count > 0 ? imageKey.split("\n").map((url) => url || null) : []),
+    () =>
+      count > 0
+        ? imageKey
+            .split("\n")
+            .map((row) => row.split("\t").map((url) => url || null))
+        : [],
     [imageKey, count],
   );
 

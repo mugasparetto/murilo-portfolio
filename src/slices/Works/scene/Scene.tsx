@@ -26,6 +26,7 @@ import { flight } from "./flight";
 import HudDriver from "./HudDriver";
 import Posters from "./Posters";
 import WorksTitle from "./WorksTitle";
+import type { WorkImages } from "./works";
 import { worksProgress } from "./worksScroll";
 
 /**
@@ -89,15 +90,15 @@ const POOL_TINT = new THREE.Color(0x07203c);
 
 /**
  * `count` is how many works Prismic sent: the tunnel is built for exactly that
- * many posters — see `tunnelPath` in ../scene-core/presets. `images` are
- * their pictures, in the same order.
+ * many works — see `tunnelPath` in ../scene-core/presets. `images` are each
+ * work's pictures, in the same order.
  */
 export default function Scene({
   count,
   images,
 }: {
   count: number;
-  images: (string | null)[];
+  images: readonly WorkImages[];
 }) {
   // shared with the About section, which rules its grid on the same lattice
   const radial = wallColumnCount();

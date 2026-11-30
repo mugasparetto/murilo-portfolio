@@ -20,6 +20,14 @@
           "thumbnails": []
         }
       },
+      "thumbnail_secondary": {
+        "type": "Image",
+        "config": {
+          "label": "Thumbnail secondary",
+          "constraint": {},
+          "thumbnails": []
+        }
+      },
       "title": {
         "type": "Text",
         "config": {

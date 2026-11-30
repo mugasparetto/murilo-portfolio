@@ -12,9 +12,9 @@
  * name and its driver meet, rather than re-rendering through React state
  * every frame.
  *
- * Module-scoped: there is only ever one Works section, and its posters are
- * numbered by the path the tunnel is compiled from, which is compiled for as
- * many works as there are — so poster `i` is always work `i`.
+ * Module-scoped: there is only ever one Works section, and everything here is
+ * numbered by work — the path the tunnel is compiled from says which work each
+ * of its posters shows, and a work can hang more than one.
  */
 
 const actions: (HTMLElement | null)[] = [];
