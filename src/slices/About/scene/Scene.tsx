@@ -1068,6 +1068,7 @@ export default function Scene() {
           onDisturbed={handleDisturbed}
           onReset={handleReset}
           still={coarsePointer || !up.lg}
+          stage={root}
         />
       </Suspense>
     </group>

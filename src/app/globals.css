@@ -173,18 +173,22 @@ body {
  */
 .poster-title {
   --gap: 40%;
+}
+
+/* each line of the block rolls in a clip of its own: the year and the name */
+.poster-roll {
   clip-path: inset(0 -50%);
 }
 
-.poster-title > svg {
+.poster-roll > * {
   translate: 0 calc(-100% - var(--gap));
 }
 
-.poster-title[data-on] > svg {
+.poster-title[data-on] .poster-roll > * {
   animation: poster-title-in 0.3s ease-out both;
 }
 
-.poster-title[data-out] > svg {
+.poster-title[data-out] .poster-roll > * {
   animation: poster-title-out 0.3s ease-out both;
 }
 
@@ -207,12 +211,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .poster-title[data-on] > svg,
-  .poster-title[data-out] > svg {
+  .poster-title[data-on] .poster-roll > *,
+  .poster-title[data-out] .poster-roll > * {
     animation: none;
   }
 
-  .poster-title[data-on] > svg {
+  .poster-title[data-on] .poster-roll > * {
     translate: 0 0;
   }
 }
