@@ -15,6 +15,19 @@ import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { defaultParams } from "../scene-core/params";
 import { setPageCursor } from "@/app/helpers/cursor";
 
+/**
+ * Whether `object` is actually drawn: itself and every ancestor visible.
+ *
+ * R3F raycasts whatever is mounted and pays no attention to `visible`, and
+ * <SceneManager /> only *hides* a section that has scrolled away — so without
+ * this the solids keep answering the pointer from wherever the shared camera
+ * has flown to, the Works tunnel included, and paint a grab hand over it.
+ */
+function isShown(object: THREE.Object3D | null) {
+  for (let o = object; o; o = o.parent) if (!o.visible) return false;
+  return true;
+}
+
 const STARS_COUNT = 200;
 const DOME_RADIUS = 6000;
 
@@ -419,17 +432,23 @@ export default function Sky() {
   );
 
   const onSolidOver = (i: number) => (e: ThreeEvent<PointerEvent>) => {
+    if (!isShown(groupRefs.current[i])) return; // see isShown
     e.stopPropagation();
     hoveredRef.current = i;
     if (!dragRef.current) setPageCursor("grab");
   };
 
+  // Only the solid that took the hover gives the cursor back. A hidden one
+  // never took it, and resetting from there would stomp whatever the section
+  // actually on screen has set.
   const onSolidOut = (i: number) => () => {
-    if (hoveredRef.current === i) hoveredRef.current = null;
+    if (hoveredRef.current !== i) return;
+    hoveredRef.current = null;
     if (!dragRef.current) setPageCursor("default");
   };
 
   const onSolidDown = (i: number) => (e: ThreeEvent<PointerEvent>) => {
+    if (!isShown(groupRefs.current[i])) return; // see isShown
     e.stopPropagation();
     // Claims the press: keeps the browser from starting a native drag or text
     // selection, and tells <ShootingStars /> this click wasn't aimed at the sky.
@@ -446,6 +465,19 @@ export default function Sky() {
   };
 
   useFrame((state, delta) => {
+    // The section being hidden under a hovered or held solid. A resting
+    // pointer sends nothing as the page scrolls on, and once hidden the solid
+    // still raycasts — so no `pointerout` is coming to put the cursor back.
+    const held = dragRef.current?.index ?? hoveredRef.current;
+    if (held !== null && !isShown(groupRefs.current[held])) {
+      if (dragRef.current) {
+        spinVel[dragRef.current.index].set(0, 0, 0);
+        dragRef.current = null;
+      }
+      hoveredRef.current = null;
+      setPageCursor("default");
+    }
+
     const t = state.clock.elapsedTime;
     const decay = Math.exp(-SPIN_DAMPING * delta);
 

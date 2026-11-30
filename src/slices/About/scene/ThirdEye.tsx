@@ -10,6 +10,8 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 
 import { setPageCursor } from "@/app/helpers/cursor";
+
+import { aboutInteractive, onAboutVisibility } from "./aboutVisibility";
 import { useCoarsePointer } from "@/app/hooks/pointer";
 import { displayShader } from "@/app/components/fluidShader";
 import { defaultParams } from "@/slices/Hero/scene-core/params";
@@ -535,12 +537,16 @@ export default function ThirdEye({ ref, skin, spriteScale, onReset }: Props) {
    * open, and a reset booked mid-reveal would take the scene apart under an
    * animation that is still playing.
    */
+  // Out of reach the eye is inert: R3F raycasts whatever is mounted, hidden or
+  // not, so the target would otherwise still answer from under the tunnel.
   const handlePointerDown = useCallback(() => {
+    if (!aboutInteractive()) return;
     if (state.current.phase !== "idle") return;
     onReset?.();
   }, [onReset]);
 
   const handlePointerOver = useCallback(() => {
+    if (!aboutInteractive()) return;
     if (state.current.phase !== "idle") return;
     hovering.current = true;
     setPageCursor("pointer");
@@ -558,6 +564,20 @@ export default function ThirdEye({ ref, skin, spriteScale, onReset }: Props) {
   // object without telling it — so without this, scrolling away mid-hover
   // leaves the pointer cursor over the whole page.
   useEffect(() => handlePointerOut, [handlePointerOut]);
+
+  // A pointer resting on the eye as the page scrolls into the tunnel gets no
+  // `pointerout` until it next moves, so the cursor is put back here instead.
+  useEffect(() => {
+    const check = () => {
+      if (hovering.current && !aboutInteractive()) handlePointerOut();
+    };
+    const stop = onAboutVisibility(check);
+    window.addEventListener("scroll", check, { passive: true });
+    return () => {
+      stop();
+      window.removeEventListener("scroll", check);
+    };
+  }, [handlePointerOut]);
 
   useImperativeHandle(ref, () => ({
     open: () => {

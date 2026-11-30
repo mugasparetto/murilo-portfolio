@@ -1,5 +1,7 @@
 "use client";
 
+import { worksProgress } from "@/slices/Works/scene/worksScroll";
+
 /**
  * Whether the About section is on screen, as a store.
  *
@@ -47,6 +49,25 @@ export function setAboutOnScreen(next: boolean) {
   if (next === onScreen) return;
   onScreen = next;
   listeners.forEach((l) => l());
+}
+
+/**
+ * Whether the face should answer the pointer: on screen, and not yet handed
+ * over to the Works tunnel.
+ *
+ * On screen alone isn't enough. <Works /> is pulled up over this section's
+ * foot (see `worksOverlapVh`), so the section's box is still in the viewport
+ * for the first stretch of the flight — with the tunnel already drawn over the
+ * face, and the face's document-level hit test still finding it underneath.
+ * The tunnel takes over the moment its own scroll starts, so that is where the
+ * face lets go. Before Works has measured itself, its progress reads -1, which
+ * leaves the face live.
+ *
+ * `window.scrollY` rather than a cached figure: this is read on input and on
+ * scroll, never per frame, and a scroll read is not a layout flush.
+ */
+export function aboutInteractive() {
+  return onScreen && worksProgress(window.scrollY) < 0;
 }
 
 export function onAboutVisibility(listener: () => void) {
