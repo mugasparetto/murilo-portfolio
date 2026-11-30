@@ -119,9 +119,10 @@ body {
 }
 
 /*
- * Works card — see <WorksCards /> in src/slices/Works/scene/WorksCards.tsx.
+ * Works posters' buttons — see <WorksPosters /> in
+ * src/slices/Works/scene/WorksPosters.tsx.
  *
- * The actions' arrows: the CTA's swap above, along whichever way the arrow
+ * Their arrows: the CTA's swap above, along whichever way the arrow
  * points. Each icon pair carries that as `--fly-x` / `--fly-y`. The lead leaves
  * that way and the copy arrives from the opposite side. As with the CTA the
  * transitions live in the hover state, so leaving snaps the pair home rather
@@ -154,40 +155,65 @@ body {
   translate: 0 0;
 }
 
-/*
- * The thumbnail: greyscale and a shade down until the card is hovered or has
- * focus in it, then in colour with a slow push in, on the scroll cue's ease.
- * Only where there is a pointer to do that with; on a touch screen it is in
- * colour from the start.
- *
- * The filter is drawn into the card's layer, so the card is re-rastered only
- * while this transition runs, never while the flight moves it.
- */
-@media (hover: hover) {
-  .work-thumb {
-    filter: grayscale(1);
-    opacity: 0.85;
-    transition:
-      filter 0.7s cubic-bezier(0.65, 0, 0.35, 1),
-      opacity 0.7s cubic-bezier(0.65, 0, 0.35, 1),
-      scale 0.7s cubic-bezier(0.65, 0, 0.35, 1);
-  }
-
-  .work-card:is(:hover, :focus-within) .work-thumb {
-    filter: none;
-    opacity: 1;
-    scale: 1.04;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .fly-button .fly-lead,
   .fly-button .fly-copy {
     transition: none !important;
   }
+}
 
-  .work-card:is(:hover, :focus-within) .work-thumb {
-    scale: none;
+/*
+ * Works posters' name — the roll of the nav's links, one title at a time.
+ * The block is clipped to its own box (only vertically: the caps' sides are
+ * left alone) and waits above it; the one coming up drops in from there while
+ * the one going drops out of the bottom (`data-out`, set by <Posters />).
+ * Keyframes rather than transitions so that a title coming back after leaving
+ * starts from above again instead of rising from below. `--gap` is the space
+ * between the two while they pass, as a share of the block's height.
+ */
+.poster-title {
+  --gap: 40%;
+  clip-path: inset(0 -50%);
+}
+
+.poster-title > svg {
+  translate: 0 calc(-100% - var(--gap));
+}
+
+.poster-title[data-on] > svg {
+  animation: poster-title-in 0.3s ease-out both;
+}
+
+.poster-title[data-out] > svg {
+  animation: poster-title-out 0.3s ease-out both;
+}
+
+@keyframes poster-title-in {
+  from {
+    translate: 0 calc(-100% - var(--gap));
+  }
+  to {
+    translate: 0 0;
+  }
+}
+
+@keyframes poster-title-out {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(100% + var(--gap));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poster-title[data-on] > svg,
+  .poster-title[data-out] > svg {
+    animation: none;
+  }
+
+  .poster-title[data-on] > svg {
+    translate: 0 0;
   }
 }
 

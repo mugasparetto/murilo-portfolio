@@ -15,7 +15,7 @@ import {
 /**
  * Drives <WorksHud /> from the flight.
  *
- * Lives in the canvas for <TunnelCards />'s reason — the flight is only known
+ * Lives in the canvas for <Posters />'s reason — the flight is only known
  * inside a `useFrame` — and runs at the same 0.6, after <Scene /> has written
  * this frame's flight at 0.5. See ./hud for why whether it shows and the count
  * go through React state while everything else doesn't.
@@ -44,9 +44,10 @@ export default function HudDriver({ count }: { count: number }) {
     // wash takes the whole frame there and the HUD would be floating on it
     const on = flight.active && v >= 0 && flight.submersion < HUD_SUBMERGED;
 
+    // how many works have been up — the count the middle of the tunnel names
     let index = 0;
-    for (let i = 0; i < L.reachS.length; i++) {
-      if (flight.s >= L.reachS[i]) index = i + 1;
+    for (let i = 0; i < L.upS.length; i++) {
+      if (flight.s >= L.upS[i]) index = i + 1;
     }
 
     const state = useHud.getState();

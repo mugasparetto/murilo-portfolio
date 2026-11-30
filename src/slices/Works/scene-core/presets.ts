@@ -9,9 +9,10 @@ import {
   distanceOf,
   proximityWarnings,
   type CompiledPath,
+  type TunnelCard,
   type TunnelSegment,
 } from "./path";
-import { STACK as STACK_FLIGHT, STACK_START_CELL, STACK_VH } from "./stack";
+import { posterLayout, POSTER_SLOTS, POSTERS } from "./posters";
 
 /**
  * The tunnel's dials, its presets, and which one the section flies.
@@ -198,8 +199,8 @@ export const TUNNEL = {
    */
   handoverVh: 0,
 
-  // The card's size, in px and in path units, is not here: it depends on the
-  // screen. See ../scene/cardFit.
+  // Where the posters hang, and how big they are, is not here either: see
+  // ./posters.
 
   /**
    * How much of the section's scroll a path unit is worth. Multiplied by the
@@ -240,7 +241,7 @@ export function wallColumnCount() {
  * A preset is a shape *for a number of works*: handed how many cards Prismic
  * has, it returns the segments to fly. Cards carry no content — only where they
  * are. The slice fills them from Prismic in the order they appear; see
- * ../scene/cardSlots.
+ * ../scene/posterDom.
  *
  * Every card a preset adds is a stretch of tunnel added, and the page grows to
  * match — see {@link worksSectionVh}, which sizes the section off the path — so
@@ -271,12 +272,12 @@ const OPENING: TunnelSegment[] = [
 /** straight on into the pool: past `pool` you are under it */
 const PLUNGE: TunnelSegment = {
   label: "plunge",
-  run: 300,
-  pool: 0.1,
+  run: 150,
+  pool: 0.3,
   pace: 1.3,
 };
 
-/** a card slot `at` along its straight and `u` around the tube, three cells by two */
+/** a poster slot `at` along its straight and `u` around the tube, three cells round by two along */
 const card = (u: number, at = 0.5) => ({ at, u, w: 3, h: 2 });
 
 /**
@@ -626,222 +627,145 @@ export const SPIRAL = growing({
 });
 
 /**
- * Stack: straight on out of the throat, and a row of cards standing across the
- * tube. The first one comes up out of the floor while the camera slows on the
- * way in; every other card comes up with it, straight behind and hidden by it.
- * Then, without stopping, the camera swings out to one side and turns in
- * towards the row, carries on down the tunnel alongside it with every card in
- * view, and only swings back onto the axis once it is past the last one —
- * never through a card. On into the pool. See ./stack, which flies all that.
+ * Gallery: straight on out of the throat, with the works hung on the walls as
+ * posters, and on down the same straight into the pool. No turns, so the
+ * camera never makes one: it flies down the middle of the tube, the posters
+ * slide by on either side, and the far end of the tunnel stays in the middle
+ * of the screen the whole way — which is where the work's name is written
+ * (see ../scene/WorksPosters).
  *
- * The cards are not on the wall here, they are across the tube: each one is a
- * panel standing in a slot in the floor, square to the axis. `u: 0.5` is the
- * floor's middle, which on a closed tube is the seam — the slot sits across it.
+ * Nothing about the posters is written here. Where they hang, how many cells
+ * they take and how fast the straight is flown are the dials in ./posters, and
+ * this builds the straight to fit them: long enough to hold the last one and
+ * {@link POSTERS.after} cells more.
  *
- * Nothing in here is a knob for its timing. The path is built to fit ./stack:
- * the row is placed from `STACK_START_CELL`, and each part of the movement
- * covers its stretch of tunnel (`STACK`, in tube radii) at its pace
- * (`STACK_VH`) — see {@link paced}. Tune it there.
+ * The pace eases from the throat's into the straight's, and back out to the
+ * plunge's over the cells past the last poster, so neither joint is a step.
  */
-const STACK_CELL = (2 * Math.PI * WALL_TUBE) / RADIAL;
 
-/**
- * From one card to the next, in whole cells. Whole, because each slot snaps
- * to the nearest ring: a gap that was not a whole number of rings would come
- * out uneven, a cell longer here and shorter there.
- */
-const STACK_GAP_CELLS = 5;
+/** one cell of the wall's grid, in path units: the tube's round over its columns */
+const GRID_CELL = (2 * Math.PI * WALL_TUBE) / RADIAL;
 
-/** a standing card's slot across the floor's middle, as wide as the card */
-const FLOOR_SLOT = { at: 0, u: 0.5, w: 6, h: 1, stand: true };
-
-/** One part of a paced stretch: so much tunnel in so much scroll. */
-type Leg = { label: string; run: number; vh: number };
-
-/**
- * Straights flying `legs` back to back, each covering its `run` in exactly
- * its `vh`, starting at speed `from` and ending at `to` (path units per vh).
- *
- * Constant speed per leg would jolt at every joint, so the speed is eased
- * instead: at each joint it is halfway between the two legs' average speeds,
- * and inside a leg it runs in a straight line from its first joint to a
- * middle speed and on to its last — the middle chosen so the leg still
- * covers its run in its scroll exactly. A leg far slower than both
- * neighbours would need a middle below nothing; that one keeps a constant
- * speed instead, and is the one place a joint can be felt.
- */
-function paced(legs: Leg[], from: number, to: number, steps = 6) {
-  const live = legs.filter((leg) => leg.run > 0 && leg.vh > 0);
-  const mean = live.map((leg) => leg.run / leg.vh);
-
-  const joint = (i: number) =>
-    i === 0 ? from : i === live.length ? to : (mean[i - 1] + mean[i]) / 2;
-
-  const out: TunnelSegment[] = [];
-
-  /** `steps` straights over `vh`, the speed going from `a` to `b` */
-  const slope = (label: string, a: number, b: number, vh: number) => {
-    for (let j = 0; j < steps; j++) {
-      const speed = a + ((b - a) * (j + 0.5)) / steps;
-      out.push({
-        label,
-        run: (speed * vh) / steps,
-        pace: 1 / (speed * TUNNEL.vhPerUnit),
-      });
-    }
-  };
-
-  live.forEach((leg, i) => {
-    const a = joint(i);
-    const b = joint(i + 1);
-    const mid = 2 * mean[i] - (a + b) / 2;
-
-    if (mid < 0.2 * mean[i]) {
-      out.push({
-        label: leg.label,
-        run: leg.run,
-        pace: 1 / (mean[i] * TUNNEL.vhPerUnit),
-      });
-      return;
-    }
-
-    slope(leg.label, a, mid, leg.vh / 2);
-    slope(leg.label, mid, b, leg.vh / 2);
-  });
-
-  return out;
-}
-
-/**
- * Cut a run of straights at the given distances along it, and put a card at
- * the start of each piece that begins at one. Every card then sits exactly
- * where it was asked to, whatever the pacing chopped the run into.
- */
-function withCards(
-  segments: TunnelSegment[],
-  at: number[],
-  card: TunnelSegment["card"],
-) {
-  const out: TunnelSegment[] = [];
-  let s = 0;
-  let k = 0;
-
-  for (const seg of segments) {
-    const end = s + (seg.run ?? 0);
-    let from = s;
-
-    while (from < end - 1e-6) {
-      const onCard = k < at.length && Math.abs(at[k] - from) < 1e-6;
-      if (onCard) k++;
-
-      const next = k < at.length && at[k] < end - 1e-6 ? at[k] : end;
-      out.push({ ...seg, run: next - from, ...(onCard ? { card } : {}) });
-      from = next;
-    }
-
-    s = end;
-  }
-
-  return out;
-}
+/** how many cells the pace takes to change from the throat's to the straight's */
+const EASE_IN_CELLS = 8;
 
 const THROAT = OPENING[1];
 /** the throat's length: a quarter turn of its bend */
 const THROAT_RUN = (Math.PI / 2) * (THROAT.bend ?? 20);
 
-export const STACK: TunnelPreset = (count) => {
-  const R = WALL_TUBE;
-  const vh = STACK_VH;
-  const at = STACK_FLIGHT;
+/**
+ * Straights taking the pace from `from` to `to` over `run` path units. Eased
+ * in speed, the pace's inverse, in a straight line — so it is the camera's
+ * speed that changes evenly, not the scroll it costs.
+ */
+function ramp(
+  label: string,
+  run: number,
+  from: number,
+  to: number,
+  steps = 6,
+): TunnelSegment[] {
+  if (run <= 0) return [];
 
-  const n = Math.max(1, count);
-  const gap = STACK_GAP_CELLS * STACK_CELL;
+  return Array.from({ length: steps }, (_, j) => {
+    const k = (j + 0.5) / steps;
+    const speed = 1 / from + (1 / to - 1 / from) * k;
+    return { label, run: run / steps, pace: 1 / speed };
+  });
+}
 
-  // Everything here is measured down the spine from cell 0, the top of the
-  // flat wall, where the camera takes the About section's grid over. The
-  // wall's own length is solved later, from the handover (see tunnelPath); at
-  // the zero handover the section runs with, it is exactly HALF_FRAME.
-  const curlEnd = HALF_FRAME / TUNNEL.scale + THROAT_RUN;
+/** how long a segment is, in path units, before it is compiled */
+function runOf(seg: TunnelSegment) {
+  const angle = seg.pitch || seg.yaw;
+  return angle
+    ? (seg.bend ?? 20) * Math.abs((angle * Math.PI) / 180)
+    : (seg.run ?? 20);
+}
 
-  // the camera's mark where the first card starts up, the card `riseFrom` on
-  // from that, and the rest a gap apart behind it
-  const start = STACK_START_CELL * STACK_CELL;
-  const first = start + at.riseFrom * R;
-  const last = first + (n - 1) * gap;
+/**
+ * Hang each poster on whichever segment holds its middle, `s` path units down
+ * the spine from its very start — the lead-in above the wall included, which
+ * the compile puts in front of these. The flat wall has no `run` of its own
+ * until the compile solves it, so it is taken at `wallRun`.
+ */
+function hang(
+  segments: TunnelSegment[],
+  posters: { s: number; card: TunnelCard }[],
+  wallRun: number,
+) {
+  const out = segments.map((seg) => ({ ...seg }));
+  const starts: number[] = [];
+  let s = TUNNEL.overhang;
 
-  const throatSpeed = THROAT_RUN / Math.max(1, vh.throat);
-  const plungeSpeed = 1 / ((PLUNGE.pace ?? 1) * TUNNEL.vhPerUnit);
-
-  // Each part of the movement: the stretch of spine it runs over, and its
-  // speed in path units per vh — the run it has on a straight over its scroll.
-  const riseEnd = first - at.riseTo * R;
-  const inEnd = first - at.inTo * R;
-  const outStart = last + at.outFrom * R;
-  const outEnd = last + at.outTo * R;
-
-  const parts = [
-    // on down the straight at the curl's own speed, if the start is past it
-    { label: "lead", from: curlEnd, to: start, speed: throatSpeed },
-    {
-      label: "rise",
-      from: start,
-      to: riseEnd,
-      speed: (riseEnd - start) / vh.rise,
-    },
-    {
-      label: "swing in",
-      from: riseEnd,
-      to: inEnd,
-      speed: (inEnd - riseEnd) / vh.swingIn,
-    },
-    {
-      label: "alongside",
-      from: inEnd,
-      to: outStart,
-      // card to card in `perCard`, however much of the row this stretch is
-      speed: gap / vh.perCard,
-    },
-    {
-      label: "swing out",
-      from: outStart,
-      to: outEnd,
-      speed: (outEnd - outStart) / vh.swingOut,
-    },
-    // A swing back that ends before the last card leaves the cards after it
-    // still to come, on the axis — they fade as the camera reaches them (see
-    // `fadeFrom` in ./stack). The path has to carry on through them at the
-    // row's pace, or they would have nowhere to stand.
-    {
-      label: "through",
-      from: outEnd,
-      to: last + R / 2,
-      speed: gap / vh.perCard,
-    },
-  ];
-
-  // Only the part of each that is past the curl becomes a straight here: a
-  // start inside the curl leaves the beginning of the movement to the curl,
-  // at the curl's speed.
-  const legs: Leg[] = parts.flatMap(({ label, from, to, speed }) => {
-    const run = to - Math.max(from, curlEnd);
-    return run > 1e-6 && speed > 0 ? [{ label, run, vh: run / speed }] : [];
+  out.forEach((seg, i) => {
+    starts.push(s);
+    s += i === 0 ? wallRun : runOf(seg);
   });
 
-  if (process.env.NODE_ENV !== "production" && riseEnd < curlEnd) {
-    const straight = (curlEnd - (at.riseFrom - at.riseTo) * R) / STACK_CELL;
-    console.warn(
-      `[works tunnel] STACK_START_CELL ${STACK_START_CELL} starts the swing out before the tube is straight — keep it above about ${Math.ceil(straight)}`,
-    );
+  for (const poster of posters) {
+    let i = out.length - 1;
+    while (i > 0 && starts[i] > poster.s) i--;
+
+    const len = i === 0 ? wallRun : runOf(out[i]);
+    const at = Math.min(1, Math.max(0, (poster.s - starts[i]) / len));
+    const held = out[i].card === undefined ? [] : [out[i].card!].flat();
+
+    out[i].card = [...held, { ...poster.card, at }];
+
+    if (process.env.NODE_ENV !== "production" && i === 0) {
+      console.warn(
+        "[works tunnel] a poster is on the flat wall — start the posters past cell 2 (see ./posters)",
+      );
+    }
   }
 
-  const cards = Array.from({ length: n }, (_, k) => first + k * gap - curlEnd);
+  return out;
+}
 
-  return [
-    OPENING[0],
-    { ...THROAT, pace: vh.throat / (THROAT_RUN * TUNNEL.vhPerUnit) },
-    ...withCards(paced(legs, throatSpeed, plungeSpeed), cards, FLOOR_SLOT),
+export const GALLERY: TunnelPreset = (count) => {
+  const places = posterLayout(count, RADIAL);
+
+  // The rings are marched a cell at a time from the spine's start, which is a
+  // lead-in above the wall's top. So the wall's top is not on a ring, and
+  // "cell 0" is the ring nearest it; every cell after it is a ring on.
+  const zero = Math.round(TUNNEL.overhang / GRID_CELL);
+  const cellAt = (cell: number) => (zero + cell) * GRID_CELL;
+
+  // Solved later from the handover (see tunnelPath); at the zero handover the
+  // section runs with, the flat wall is exactly this long.
+  const wallRun = HALF_FRAME / TUNNEL.scale;
+  const curlEnd = TUNNEL.overhang + wallRun + THROAT_RUN;
+
+  const last = places.reduce((m, p) => Math.max(m, p.to), POSTERS.start);
+  const run = Math.max(
+    10 * GRID_CELL,
+    cellAt(last + POSTERS.after) - curlEnd,
+  );
+
+  const pace = POSTERS.vhPerCell / (GRID_CELL * TUNNEL.vhPerUnit);
+  const inRun = Math.min(EASE_IN_CELLS * GRID_CELL, run / 3);
+  const outRun = Math.min(POSTERS.after * GRID_CELL, run / 3);
+
+  const segments: TunnelSegment[] = [
+    ...OPENING,
+    ...ramp("ease in", inRun, THROAT.pace ?? 1, pace),
+    { label: "gallery", run: run - inRun - outRun, pace },
+    ...ramp("ease out", outRun, pace, PLUNGE.pace ?? 1),
     PLUNGE,
   ];
+
+  return hang(
+    segments,
+    places.map((p) => ({
+      // Its middle, and a hair past it: a poster an even number of cells long
+      // has its middle on a ring, and the patch is snapped from the ring at or
+      // before it (see ./geometry) — a rounding error short of that ring would
+      // hang the whole poster a cell early.
+      s: (cellAt(p.from) + cellAt(p.to)) / 2 + 0.01 * GRID_CELL,
+      card: { u: p.u, w: p.w, h: p.h },
+    })),
+    wallRun,
+  );
 };
 
 /** Every preset, by name. */
@@ -852,14 +776,14 @@ export const TUNNEL_PRESETS = {
   BOBSLED,
   SLALOM,
   SPIRAL,
-  STACK,
+  GALLERY,
 } satisfies Record<string, TunnelPreset>;
 
 /**
  * The one the section flies — change it to any name in {@link TUNNEL_PRESETS}.
  * Nothing else moves: the page height follows the new path's length.
  */
-const SELECTED_PRESET: keyof typeof TUNNEL_PRESETS = "STACK";
+const SELECTED_PRESET: keyof typeof TUNNEL_PRESETS = "GALLERY";
 
 /* ==========================================================================
    Where it sits in the world
@@ -997,9 +921,12 @@ export function worksOverlapVh() {
 function segmentsFor(count: number) {
   let k = 0;
 
-  return TUNNEL_PRESETS[SELECTED_PRESET](Math.max(1, count)).map((seg) =>
-    seg.card && k++ >= count ? { ...seg, card: undefined } : seg,
-  );
+  return TUNNEL_PRESETS[SELECTED_PRESET](Math.max(1, count)).map((seg) => {
+    if (seg.card === undefined) return seg;
+
+    const kept = [seg.card].flat().filter(() => k++ < count);
+    return { ...seg, card: kept.length > 0 ? kept : undefined };
+  });
 }
 
 /** A compiled path, and the launch worked out for it — see {@link launchFor}. */
@@ -1119,7 +1046,7 @@ function warnAbout(t: Tunnel, count: number, want: number) {
  * off its weight.
  *
  * Compiled once per count and kept, rather than in a hook, for ../scene/
- * cardSlots' reason — there is only ever one Works section, and the compile
+ * posterDom's reason — there is only ever one Works section, and the compile
  * has to happen before React renders anything so the section's own height can
  * be a function of it. The count is the one input that comes from outside: it
  * is how many works Prismic sent, and everything that asks for the path asks
@@ -1338,4 +1265,69 @@ function handoverOf(t: Tunnel) {
  */
 export function wallHandoverVh(count: number) {
   return handoverOf(tunnel(count));
+}
+
+/* ==========================================================================
+   When a poster is presented
+   ========================================================================== */
+
+const moments = new Map<number, number[]>();
+const spans = new Map<number, number[]>();
+
+/**
+ * Where the camera is when each poster counts as presented — {@link
+ * POSTERS.view} cells short of its middle — as distances along the spine, in
+ * work order. It is where the poster is best seen: where the HUD's tick for it
+ * sits and where clicking that tick lands.
+ *
+ * Read off the cards rather than off the drawn patches, which snap to the
+ * rings. On the gallery the two agree to a hair, by construction.
+ */
+export function posterMoments(count: number): number[] {
+  const hit = moments.get(count);
+  if (hit) return hit;
+
+  const path = tunnelPath(count);
+  const cell = wallCell(TUNNEL.radial);
+  const out = path.cards.map((card) => card.s - POSTERS.view * cell);
+
+  moments.set(count, out);
+  return out;
+}
+
+/**
+ * Which work is up, as the stretch of the flight each one has: `n + 1`
+ * distances along the spine, poster `i` up from the `i`th to the next. Each
+ * hands over to the next halfway between their two moments — about where it
+ * goes off the side of the screen — and the first comes up, and the last goes,
+ * half a step either side of its own.
+ *
+ * What the name in the middle of the tunnel says, and what the HUD counts:
+ * the two always agree.
+ */
+export function posterSpans(count: number): number[] {
+  const hit = spans.get(count);
+  if (hit) return hit;
+
+  const m = posterMoments(count);
+  const cell = wallCell(TUNNEL.radial);
+
+  // the mean step between two, or for a gallery of one, a poster and a gap
+  const step =
+    m.length > 1
+      ? (m[m.length - 1] - m[0]) / (m.length - 1)
+      : ((POSTER_SLOTS[0]?.along ?? 8) + POSTERS.gap) * cell;
+
+  const out =
+    m.length === 0
+      ? []
+      : [
+          m[0] - step / 2,
+          ...m.map((at, i) =>
+            i + 1 < m.length ? (at + m[i + 1]) / 2 : at + step / 2,
+          ),
+        ];
+
+  spans.set(count, out);
+  return out;
 }

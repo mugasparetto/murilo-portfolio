@@ -61,7 +61,7 @@ import type { DoorProjection } from "../scene-core/doorProjection";
  * units *in front* of it.
  */
 
-type Layout = {
+export type Layout = {
   /** cap height at NOMINAL */
   cap: number;
   /** widest line's ink width at NOMINAL — the viewBox width */
@@ -141,7 +141,7 @@ const ECHOES = [
 ];
 
 /** echo outline width, in cap heights */
-const ECHO_STROKE = 0.028;
+export const ECHO_STROKE = 0.028;
 
 /**
  * World point the block is pinned to, on the rest camera's view axis. Deep
@@ -254,7 +254,16 @@ export function nameBand(
   return out;
 }
 
-function measure(lines: string[], withEchoes: boolean): Layout | null {
+/**
+ * The block measured for `lines` in the face it is set in: what the svg's
+ * viewBox is fitted to. Exported for the Works section, which names each work
+ * in the middle of its tunnel in this same block — see
+ * ../../Works/scene/WorksPosters.
+ */
+export function measure(
+  lines: string[],
+  withEchoes: boolean,
+): Layout | null {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
 

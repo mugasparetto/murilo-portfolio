@@ -22,10 +22,9 @@ import {
   worksSectionVh,
 } from "../scene-core/presets";
 import { tunnelResources } from "../scene-core/resources";
-import { STACK, stackOffset, stackPhase, stackPlan } from "../scene-core/stack";
 import { flight } from "./flight";
 import HudDriver from "./HudDriver";
-import TunnelCards from "./TunnelCards";
+import Posters from "./Posters";
 import WorksTitle from "./WorksTitle";
 import { worksProgress } from "./worksScroll";
 
@@ -47,11 +46,13 @@ import { worksProgress } from "./worksScroll";
  *
  * The priority is load-bearing, and 0.5 is not arbitrary. <EffectComposer />
  * renders at 1, so anything that wants to be *in* the frame it draws has to run
- * below that; <TunnelCards /> follows at 0.6 and projects against the camera
- * this leaves, which is the same camera the composer is about to use. Written
- * after the composer instead — where <ParallaxRig /> sits, at 10 — the DOM
- * cards would be a frame ahead of the grid they are anchored to, and on a fast
- * scroll that reads as the cards swimming against the wall.
+ * below that; <Posters /> follows at 0.6 and places the posters' buttons by
+ * projecting against the camera this leaves, which is the same camera the
+ * composer is about to use. Written after the composer instead — where
+ * <ParallaxRig /> sits, at 10 — the DOM would be a frame ahead of the wall it
+ * is anchored to, and on a fast scroll that reads as the buttons swimming
+ * against it. The posters themselves are drawn at 1.5, after the composer and
+ * before the rig, with this same camera.
  *
  * Nothing has to hand the camera back, either. <ParallaxRig /> keeps writing it
  * at 10 whether this ran or not, so the last thing to touch the camera in any
@@ -82,29 +83,22 @@ const ABOUT_EYE = new THREE.Vector3(...ABOUT_POSE.position);
 /** how far in front of the camera the submerged wash hangs — well clear of `near` */
 const WASH_DIST = 120;
 
-const DEG = Math.PI / 180;
-
-/** the cutaway's axis and side — see the cutaway in ../scene-core/tunnelShader */
-function aimCut(
-  mat: THREE.ShaderMaterial,
-  a: THREE.Vector3,
-  t: THREE.Vector3,
-  n: THREE.Vector3,
-) {
-  mat.uniforms.uCutA.value.copy(a);
-  mat.uniforms.uCutT.value.copy(t);
-  mat.uniforms.uCutN.value.copy(n);
-}
-
 const BLACK = new THREE.Color(0x000000);
 /** the water glowing back up the last stretch of tunnel */
 const POOL_TINT = new THREE.Color(0x07203c);
 
 /**
  * `count` is how many works Prismic sent: the tunnel is built for exactly that
- * many cards — see `tunnelPath` in ../scene-core/presets.
+ * many posters — see `tunnelPath` in ../scene-core/presets. `images` are
+ * their pictures, in the same order.
  */
-export default function Scene({ count }: { count: number }) {
+export default function Scene({
+  count,
+  images,
+}: {
+  count: number;
+  images: (string | null)[];
+}) {
   // shared with the About section, which rules its grid on the same lattice
   const radial = wallColumnCount();
 
@@ -143,7 +137,6 @@ export default function Scene({ count }: { count: number }) {
       fwd: new THREE.Vector3(),
       qWall: new THREE.Quaternion(),
       qSway: new THREE.Quaternion(),
-      qTurn: new THREE.Quaternion(),
       clear: new THREE.Color(),
     }),
     [],
@@ -278,49 +271,7 @@ export default function Scene({ count }: { count: number }) {
       .addScaledVector(scratch.right, scratch.rig.x)
       .addScaledVector(scratch.up, scratch.rig.y);
 
-    // ── The swing past the stack ─────────────────────────────────────────
-    //
-    // On a preset with a stack (see ../scene-core/stack), the camera swings
-    // out to the side of the row and turns in towards it, carries on down the
-    // tunnel like that, and swings back once it is past the last card — all
-    // while it keeps flying. Out *and* turned: turning where it stands would
-    // leave every card behind the first exactly where it was, on the same line
-    // of sight. Both about the tube's frame rather than the camera's, so the
-    // sway rides along. The tunnel does not move.
-    const plan = stackPlan(path, build.patches);
-    let cut = 0;
-
-    if (plan) {
-      const ph = stackPhase(plan, s);
-
-      if (ph.swing > 0) {
-        // In the spine's own frame rather than the straight's, which is the
-        // same thing once the tube is straight — and still means "to the side"
-        // and "turned" if a start cell low enough begins the swing while the
-        // wall is curling.
-        camera.position.addScaledVector(fr.side, ph.swing * stackOffset(plan));
-
-        // turned in towards the row, which is to the left: a positive angle
-        // about the tube's up
-        scratch.qTurn.setFromAxisAngle(
-          fr.up,
-          ph.swing * (STACK.swing - STACK.pan) * DEG,
-        );
-        camera.quaternion.premultiply(scratch.qTurn);
-
-        scratch.fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-      }
-
-      // the swing goes to the tube's right, which is the side it takes out
-      cut = ph.swing;
-      aimCut(live.gridMat, plan.origin, plan.T, plan.side);
-      aimCut(live.shellMat, plan.origin, plan.T, plan.side);
-    }
-
-    live.gridMat.uniforms.uCut.value = cut;
-    live.shellMat.uniforms.uCut.value = cut;
-
-    // <TunnelCards /> projects against this a fraction of a priority later, and
+    // <Posters /> projects against this a fraction of a priority later, and
     // three only refreshes the inverse of its own accord at render time
     camera.updateMatrixWorld();
 
@@ -360,12 +311,7 @@ export default function Scene({ count }: { count: number }) {
       // the water glows back up the last stretch of tunnel. The clear colour is
       // safe to take: this section is the only thing on screen while it holds
       // the camera, and the effect is undone the moment it lets go.
-      //
-      // Not while the cutaway is open, though. The glow is the background, and
-      // the shell is what normally stands black in front of it; where the cut
-      // has taken the shell out, the glow would show through as a pane with a
-      // hard edge along the tube. So it waits for the swing to finish.
-      const tint = (1 - smoothstep(dPool / (90 * scale))) * 0.8 * (1 - cut);
+      const tint = (1 - smoothstep(dPool / (90 * scale))) * 0.8;
       gl.setClearColor(scratch.clear.copy(BLACK).lerp(POOL_TINT, tint), 1);
       tinted.current = true;
     }
@@ -446,7 +392,7 @@ export default function Scene({ count }: { count: number }) {
         <planeGeometry args={[1, 1]} />
       </mesh>
 
-      <TunnelCards radial={radial} count={count} />
+      <Posters radial={radial} count={count} images={images} />
       <HudDriver count={count} />
     </group>
   );

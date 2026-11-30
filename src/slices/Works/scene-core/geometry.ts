@@ -43,26 +43,23 @@ export type TunnelGeometry = {
   rowStartLine: Uint32Array;
   /** the same for the shell's triangles */
   rowStartTri: Uint32Array;
-  patches: CardPatch[];
+  /** one per card on the path, in the same order */
+  patches: PosterPatch[];
 };
 
-/** one card's highlighted cells, and the anchor its plane hangs off */
-export type CardPatch = {
-  /** the outline of the patch, following the surface between rings */
-  lines: THREE.BufferGeometry;
-  /** and the cells themselves, for the wash inside it */
-  fill: THREE.BufferGeometry;
-  /** distance along the spine of the patch's middle */
+/** one poster: the cells it takes, with its image's uv on them, and where it is */
+export type PosterPatch = {
+  geometry: THREE.BufferGeometry;
+  /** distance along the spine of its middle, and of its near and far edges */
   s: number;
-  /** the frame's `aim` there — how the card is approached, see `emergence` */
-  aim: number;
+  from: number;
+  to: number;
   tube: number;
-  /** centre of the patch on the surface */
+  /** the middle of its face, and the way it faces: in towards the axis */
   centre: THREE.Vector3;
-  /** unit vector from there towards the axis: the way the card comes out */
   inward: THREE.Vector3;
-  /** the patch's four corners, where the beams are anchored */
-  corners: THREE.Vector3[];
+  /** its image's width over its height, as hung — for the cover fit */
+  aspect: number;
 };
 
 /**
@@ -230,8 +227,15 @@ export function buildTunnel(
 }
 
 /* ==========================================================================
-   The highlighted patches
+   The posters
    ========================================================================== */
+
+/**
+ * How far in off the wall a poster is laid, as a share of the tube's radius:
+ * enough to stay clear of the shell's depth (see ../scene/Posters), too little
+ * to see.
+ */
+const POSTER_LIFT = 0.003;
 
 function buildPatches(
   path: CompiledPath,
@@ -239,13 +243,13 @@ function buildPatches(
   sValues: number[],
   isRing: boolean[],
   ringAt: number[],
-): CardPatch[] {
+): PosterPatch[] {
   const fr = makeFrame();
 
   return path.cards.map((cd) => {
-    // snap to real grid lines: the nearest ring, the nearest column. A patch
+    // snap to real grid lines: the nearest ring, the nearest column. A poster
     // that did not would read as a decal laid over the wall rather than as
-    // cells of it lighting up.
+    // the cells of it it takes.
     let r0 = 0;
     for (let r = 0; r < ringAt.length; r++) {
       if (sValues[ringAt[r]] <= cd.s) r0 = r;
@@ -259,86 +263,125 @@ function buildPatches(
     const b = ringAt[r0 + cd.h];
 
     // On a closed tube the strip's two edges are one seam along the floor, so
-    // a patch may sit across it — a slot in the middle of the floor has to.
-    // The surface is periodic in `u` once closed, so the columns past the edge
-    // are simply the ones on the far side of the seam. Anywhere still opening,
-    // the edge is a real edge and the patch is kept inside it.
+    // a poster may sit across it — one in the middle of the floor has to. The
+    // surface is periodic in `u` once closed, so the columns past the edge are
+    // simply the ones on the far side of the seam. Anywhere still opening, the
+    // edge is a real edge and the poster is kept inside it.
     let j0 = Math.round((cd.u + 0.5) * radial - cd.w / 2);
     if (frameAt(path, cd.s, fr).wrap < 1 - 1e-6) {
       j0 = Math.max(0, Math.min(radial - cd.w, j0));
     }
 
-    // sample the patch on the surface, following the curve between rings
-    const rows: THREE.Vector3[][] = [];
-    const rowIsRing: boolean[] = [];
-
-    for (let i = a; i <= b; i++) {
-      frameAt(path, Math.min(sValues[i], path.total), fr);
-
-      const row: THREE.Vector3[] = [];
-      for (let j = j0; j <= j0 + cd.w; j++) {
-        row.push(surfacePoint(-0.5 + j / radial, fr, new THREE.Vector3()));
-      }
-
-      rows.push(row);
-      rowIsRing.push(isRing[i]);
-    }
-
-    const lp: number[] = [];
-    const push = (x: THREE.Vector3, y: THREE.Vector3) => {
-      lp.push(x.x, x.y, x.z, y.x, y.y, y.z);
-    };
-
-    for (let ri = 0; ri < rows.length - 1; ri++) {
-      for (let cj = 0; cj <= cd.w; cj++) push(rows[ri][cj], rows[ri + 1][cj]);
-    }
-    for (let ri = 0; ri < rows.length; ri++) {
-      if (!rowIsRing[ri]) continue;
-      for (let cj = 0; cj < cd.w; cj++) push(rows[ri][cj], rows[ri][cj + 1]);
-    }
-
-    const lines = new THREE.BufferGeometry();
-    lines.setAttribute("position", new THREE.Float32BufferAttribute(lp, 3));
-
-    const fp: number[] = [];
-    for (const row of rows) for (const pt of row) fp.push(pt.x, pt.y, pt.z);
-
-    const fi: number[] = [];
-    const stride = cd.w + 1;
-    for (let ri = 0; ri < rows.length - 1; ri++) {
-      for (let cj = 0; cj < cd.w; cj++) {
-        const q = ri * stride + cj;
-        fi.push(q, q + stride, q + 1, q + 1, q + stride, q + stride + 1);
-      }
-    }
-
-    const fill = new THREE.BufferGeometry();
-    fill.setAttribute("position", new THREE.Float32BufferAttribute(fp, 3));
-    fill.setIndex(fi);
-
-    // the anchor: the centre of the patch, and the direction to push the card
     const sMid = (sValues[a] + sValues[b]) / 2;
     const uMid = -0.5 + (j0 + cd.w / 2) / radial;
 
+    // ── Which way is up ───────────────────────────────────────────────────
+    //
+    // Read once, at the poster's middle. On a wall the image's top is towards
+    // the crown. On the ceiling or the floor there is no such way, so its top
+    // is down the tunnel, as it is seen coming: on the floor that is ahead,
+    // and on the ceiling — looked at from underneath — back towards the
+    // camera. Its right then follows from up and the way it faces, which is
+    // in towards the axis, so it is never mirrored.
     frameAt(path, sMid, fr);
 
     const centre = surfacePoint(uMid, fr, new THREE.Vector3());
     const inward = surfaceNormal(uMid, fr, new THREE.Vector3()).negate();
+    const along = fr.T.clone();
+    // round the tube, the way `u` grows
+    const around = new THREE.Vector3().crossVectors(inward, along);
+
+    const phi = uMid * fr.wrap * Math.PI * 2;
+    const up = new THREE.Vector3();
+
+    if (Math.abs(Math.sin(phi)) >= 0.5) {
+      up.copy(around).multiplyScalar(-Math.sign(uMid));
+    } else if (Math.cos(phi) > 0) {
+      up.copy(along).negate();
+    } else {
+      up.copy(along);
+    }
+
+    const right = new THREE.Vector3().crossVectors(up, inward);
+
+    /** which way round the image's x or y runs: along or round, and which way */
+    const axis = (dir: THREE.Vector3) => {
+      const t = dir.dot(along);
+      const r = dir.dot(around);
+
+      return Math.abs(t) > Math.abs(r)
+        ? { along: true, flip: t < 0 }
+        : { along: false, flip: r < 0 };
+    };
+    const xAxis = axis(right);
+    const yAxis = axis(up);
+
+    /** the image's x or y at a vertex `p` of the way along and `q` round */
+    const read = (ax: { along: boolean; flip: boolean }, p: number, q: number) => {
+      const v = ax.along ? p : q;
+      return ax.flip ? 1 - v : v;
+    };
+
+    // ── The surface ───────────────────────────────────────────────────────
+    //
+    // Sampled at the wall's own vertices, every sample along and every column
+    // round, so it is the shell's flat facets exactly: a poster bent to the
+    // true circle between two columns would sit outside the facet, behind the
+    // shell, and fail the depth test it is drawn against.
+    const pos: number[] = [];
+    const uv: number[] = [];
+    const p = new THREE.Vector3();
+    const n = new THREE.Vector3();
+
+    const rows = b - a;
+    const tube = fr.tube;
+    const lift = POSTER_LIFT * tube;
+
+    for (let i = a; i <= b; i++) {
+      frameAt(path, Math.min(sValues[i], path.total), fr);
+      const pAlong = (sValues[i] - sValues[a]) / (sValues[b] - sValues[a]);
+
+      for (let j = 0; j <= cd.w; j++) {
+        const u = -0.5 + (j0 + j) / radial;
+        surfacePoint(u, fr, p);
+        surfaceNormal(u, fr, n);
+        p.addScaledVector(n, -lift);
+
+        pos.push(p.x, p.y, p.z);
+        uv.push(read(xAxis, pAlong, j / cd.w), read(yAxis, pAlong, j / cd.w));
+      }
+    }
+
+    const index: number[] = [];
+    const stride = cd.w + 1;
+    for (let ri = 0; ri < rows; ri++) {
+      for (let cj = 0; cj < cd.w; cj++) {
+        const q = ri * stride + cj;
+        index.push(q, q + stride, q + 1, q + 1, q + stride, q + stride + 1);
+      }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeBoundingSphere();
+
+    // the image's shape, for its cover fit: its x and y as world lengths
+    const lengthAlong = sValues[b] - sValues[a];
+    const lengthAround = (cd.w * 2 * Math.PI * tube) / radial;
 
     return {
-      lines,
-      fill,
+      geometry,
       s: sMid,
-      aim: fr.aim,
-      tube: fr.tube,
-      centre,
+      from: sValues[a],
+      to: sValues[b],
+      tube,
+      centre: centre.addScaledVector(inward, lift),
       inward,
-      corners: [
-        rows[0][0],
-        rows[0][cd.w],
-        rows[rows.length - 1][cd.w],
-        rows[rows.length - 1][0],
-      ],
+      aspect: xAxis.along
+        ? lengthAlong / lengthAround
+        : lengthAround / lengthAlong,
     };
   });
 }

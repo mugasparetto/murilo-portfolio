@@ -43,16 +43,17 @@ export function lerp(a: number, b: number, t: number) {
    ========================================================================== */
 
 /**
- * A card slot, and the patch of wall it comes out of.
+ * A poster's place on the wall: a patch of grid cells the work's image is
+ * hung on.
  *
- * `at` is a fraction along the segment it is written on, `u` where around the
- * tube it sits — 0 the crown, +/-0.5 the seam at the floor — and `w`/`h` the
- * size of the highlighted patch in grid cells. The patch snaps to the real grid
- * lines, and the card sits on a plane pushed off it towards the axis, so it
- * reads as coming out of the cells rather than floating near them.
+ * `at` is a fraction along the segment it is written on — the patch's middle —
+ * `u` where around the tube its middle sits — 0 the crown, +/-0.5 the seam at
+ * the floor — and `w`/`h` its size in grid cells, `w` round the tube and `h`
+ * along it. The patch snaps to the real grid lines, so the image takes exactly
+ * those cells. See ./posters for the dials that place them on the gallery.
  *
  * Content is deliberately not written here: the slice fills each slot from
- * Prismic in order. What lives on the path is where a card *is*, which is a
+ * Prismic in order. What lives on the path is where a poster *is*, which is a
  * fact about the tunnel; what is in it is a fact about the CMS, and the two
  * change for different reasons.
  */
@@ -61,16 +62,10 @@ export type TunnelCard = {
   at?: number;
   /** where around the tube: 0 crown, +/-0.5 floor */
   u?: number;
-  /** width of the highlighted patch, in cells */
+  /** cells round the tube */
   w?: number;
-  /** height of the highlighted patch, in cells */
+  /** cells along it */
   h?: number;
-  /**
-   * Stands across the tube in a slot at `u`, square to the axis, rather than
-   * coming off the wall. A preset's cards are all one or all the other — see
-   * ./stack, which is what flies a row of standing ones.
-   */
-  stand?: boolean;
 };
 
 /**
@@ -94,7 +89,8 @@ export type TunnelCard = {
  *     { pace: 2.5 }              take 2.5x the scroll for this distance
  *     { pool: 0.3 }              the fluid surface, at a fraction along this
  *                                segment; past it you are under it
- *     { card: {...} }            a card slot, see {@link TunnelCard}
+ *     { card: {...} }            a poster slot, see {@link TunnelCard} — or a
+ *                                list of them, for a straight that holds several
  */
 export type TunnelSegment = {
   /** shows up in warnings; otherwise decoration */
@@ -119,8 +115,8 @@ export type TunnelSegment = {
   pace?: number;
   /** fraction along this segment where the fluid surface sits */
   pool?: number;
-  /** a card slot on this segment's wall */
-  card?: TunnelCard;
+  /** a poster slot on this segment's wall, or several */
+  card?: TunnelCard | TunnelCard[];
 };
 
 /* ==========================================================================
@@ -160,8 +156,6 @@ export type CompiledCard = {
   u: number;
   w: number;
   h: number;
-  /** across the tube rather than off the wall — see {@link TunnelCard} */
-  stand: boolean;
 };
 
 export type CompiledPath = {
@@ -170,6 +164,7 @@ export type CompiledPath = {
   total: number;
   /** its length in scroll weight — the sum of len * pace */
   weight: number;
+  /** in order along the spine, which is the order the works fill them in */
   cards: CompiledCard[];
   /** distance along the spine of the fluid surface, or null for no pool */
   pool: number | null;
@@ -316,14 +311,12 @@ export function compile(
       poolS = s0 + seg.len * Math.max(0, Math.min(1, d.pool));
     }
 
-    if (d.card) {
-      const cd = d.card;
+    for (const cd of d.card === undefined ? [] : [d.card].flat()) {
       cards.push({
         s: s0 + seg.len * (cd.at === undefined ? 0.5 : cd.at),
         u: cd.u === undefined ? 0.22 : cd.u,
         w: Math.max(1, Math.round(cd.w === undefined ? 3 : cd.w)),
         h: Math.max(1, Math.round(cd.h === undefined ? 2 : cd.h)),
-        stand: cd.stand === true,
       });
     }
 
@@ -340,6 +333,10 @@ export function compile(
     s0 += seg.len;
     w0 += seg.len * seg.pace;
   }
+
+  // A stable sort, so two posters level with each other keep the order they
+  // were written in.
+  cards.sort((a, b) => a.s - b.s);
 
   const path: CompiledPath = {
     segs,
@@ -518,29 +515,8 @@ export function surfaceNormal(u: number, fr: Frame, out: THREE.Vector3) {
 }
 
 /* ==========================================================================
-   Card visibility
+   The water
    ========================================================================== */
-
-/**
- * How far out of the wall a card is, from how far ahead of the camera it still
- * is — in world units, and negative once it is behind.
- *
- * The window depends on `aim` because the two ends of the flight look at a card
- * completely differently. On the flat wall the camera is pointed straight at it
- * and passes through the frame, so it has to be gone by the time it is level;
- * down the tunnel it approaches from far off and slides past the shoulder.
- */
-export function emergence(d: number, aim: number, scale: number) {
-  const inD = lerp(20, 58, aim) * scale;
-  const p0 = lerp(11, 34, aim) * scale;
-  const p1 = lerp(-3, 12, aim) * scale;
-  const outD = lerp(-13, 3, aim) * scale;
-
-  return Math.min(
-    smoothstep((inD - d) / (inD - p0)),
-    smoothstep((d - outD) / (p1 - outD)),
-  );
-}
 
 /**
  * How far under the water the camera is, 0..1, from how far ahead of it the
@@ -550,39 +526,6 @@ export function emergence(d: number, aim: number, scale: number) {
  */
 export function submersion(dPool: number, scale: number) {
   return 1 - smoothstep((dPool + 6 * scale) / (16 * scale));
-}
-
-const _los = new THREE.Vector3();
-
-/**
- * Is the card actually in sight, or is it round a corner?
- *
- * Walk the straight line from camera to card and check it stays inside the
- * tube. Only the DOM card needs this — the 3D parts depth-test against the
- * shell, and DOM cannot. Whether it matters at all is sagitta against radius: a
- * turn only hides anything once `bend * (1 - cos(half the angle crossed))`
- * exceeds `tube`.
- */
-export function sightline(
-  path: CompiledPath,
-  camPos: THREE.Vector3,
-  camS: number,
-  anchorPos: THREE.Vector3,
-  cardS: number,
-  scratch: Frame,
-) {
-  let worst = 0;
-
-  for (let i = 1; i < 12; i++) {
-    const t = i / 12;
-    _los.lerpVectors(camPos, anchorPos, t);
-    frameAt(path, camS + (cardS - camS) * t, scratch);
-
-    const d = _los.distanceTo(scratch.pos) / scratch.tube;
-    if (d > worst) worst = d;
-  }
-
-  return 1 - smoothstep((worst - 0.88) / 0.3);
 }
 
 /* ==========================================================================
