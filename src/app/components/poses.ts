@@ -45,7 +45,7 @@ export const ABOUT_POSE: Pose = {
   lookAt: [0, -800, 0],
   // a close-up with text held against it, where the hero's sway is just the
   // words wobbling
-  parallax: 0.23,
+  parallax: 0.55,
 };
 
 /**

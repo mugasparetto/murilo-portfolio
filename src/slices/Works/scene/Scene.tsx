@@ -74,6 +74,9 @@ const ROT_X90 = new THREE.Quaternion().setFromAxisAngle(
   Math.PI / 2,
 );
 
+/** where a camera looks in its own frame */
+const LOOK = new THREE.Vector3(0, 0, -1);
+
 /**
  * The pose the rest of the page is looked at from, as a point to measure the
  * pointer sway against — see the frame loop, which takes the sway rather than
@@ -138,6 +141,7 @@ export default function Scene({
       fwd: new THREE.Vector3(),
       qWall: new THREE.Quaternion(),
       qSway: new THREE.Quaternion(),
+      qTurn: new THREE.Quaternion(),
       clear: new THREE.Color(),
     }),
     [],
@@ -251,7 +255,35 @@ export default function Scene({
     // a pure pitch about a shared right vector, and the slerp is exact rather
     // than merely short.
     scratch.qWall.copy(fr.quat).multiply(ROT_X90);
-    camera.quaternion.copy(scratch.qWall).slerp(fr.quat, smoothstep(fr.aim));
+    const aim = smoothstep(fr.aim);
+    camera.quaternion.copy(scratch.qWall).slerp(fr.quat, aim);
+
+    // ── …and then made the tunnel's own ──────────────────────────────────
+    //
+    // Taken as-is, the sway all but vanishes once the camera is looking down
+    // the tube — see `TUNNEL.sway` for the arithmetic. So as the camera pitches
+    // off the wall, the shift grows and the rig's turn gives way to one about
+    // the tunnel's own pivot, both on the same ease: facing the wall `aim` is 0
+    // and this is the rig's camera exactly, which is the handover above left
+    // untouched. The rig's damping is still in the offset, and `aim` is a
+    // function of the scroll, so neither end of this can step.
+    scratch.rig.multiplyScalar(1 + (TUNNEL.sway - 1) * aim);
+
+    // The turn that keeps the pivot where it was on the screen, in the
+    // camera's own frame: it sat straight ahead, and the shift has left it
+    // `-rig` to the side of where the camera now is. The shortest arc between
+    // the two adds a roll only in the second order, which at a hundredth of a
+    // radian is nothing.
+    if (aim > 0) {
+      const pivot: number = TUNNEL.swayPivot * TUNNEL.scale;
+      if (Number.isFinite(pivot)) {
+        scratch.fwd.set(-scratch.rig.x, -scratch.rig.y, -pivot).normalize();
+        scratch.qTurn.setFromUnitVectors(LOOK, scratch.fwd);
+      } else {
+        scratch.qTurn.identity();
+      }
+      scratch.qSway.slerp(scratch.qTurn, aim);
+    }
 
     // Taken off the un-swayed orientation, which is the basis the rig measured
     // its offset in — reading them here rather than after the turn below is the

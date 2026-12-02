@@ -199,6 +199,38 @@ export const TUNNEL = {
    */
   handoverVh: 0,
 
+  /**
+   * How much harder the pointer sway pushes the camera down the tube than on
+   * the rest of the page, as a multiple of the offset <ParallaxRig /> leaves.
+   *
+   * The flight inherits the About pose's sway (see ../scene/Scene), and that is
+   * dialled down for a close-up: about 14 world units at the screen edge, in a
+   * tube 1180 across. Worse, the rig turns the camera back in towards a target
+   * that only moves a fraction as far, which cancels the shift for anything
+   * about 4000 units out — and that is right where the walls and the posters
+   * are. So inside the tube the shift is multiplied by this, and the turn is
+   * taken about {@link TUNNEL.swayPivot} instead.
+   *
+   * Eased in with the camera's pitch off the wall, so on the flat wall — the
+   * About section's grid — the camera is still exactly the rig's. 1 is the
+   * old shift.
+   */
+  sway: 4,
+
+  /**
+   * The point down the tube the sway turns about, in path units ahead of the
+   * camera: it holds still on the screen, and everything nearer swings the
+   * other way from the pointer, more the nearer it is.
+   *
+   * The rig's own turn is the same thing at about 34 — which is the trouble,
+   * since that is where the tunnel is. Out at {@link TUNNEL.fogFar} the far end
+   * of what is drawn is what holds still, so the walls and the posters all
+   * swing round it. Bring it in for more turn and less slide, down to the
+   * rig's 34 where the two cancel again; `Infinity` takes the turn out and
+   * leaves the vanishing point pinned.
+   */
+  swayPivot: 35,
+
   // Where the posters hang, and how big they are, is not here either: see
   // ./posters.
 
@@ -737,10 +769,7 @@ export const GALLERY: TunnelPreset = (count) => {
   const curlEnd = TUNNEL.overhang + wallRun + THROAT_RUN;
 
   const last = places.reduce((m, p) => Math.max(m, p.to), POSTERS.start);
-  const run = Math.max(
-    10 * GRID_CELL,
-    cellAt(last + POSTERS.after) - curlEnd,
-  );
+  const run = Math.max(10 * GRID_CELL, cellAt(last + POSTERS.after) - curlEnd);
 
   const pace = POSTERS.vhPerCell / (GRID_CELL * TUNNEL.vhPerUnit);
   const inRun = Math.min(EASE_IN_CELLS * GRID_CELL, run / 3);
@@ -932,9 +961,7 @@ function segmentsFor(count: number) {
   return TUNNEL_PRESETS[SELECTED_PRESET](Math.max(1, count)).map((seg) => {
     if (seg.card === undefined) return seg;
 
-    const kept = [seg.card]
-      .flat()
-      .filter((card) => (card.work ?? k++) < count);
+    const kept = [seg.card].flat().filter((card) => (card.work ?? k++) < count);
     return { ...seg, card: kept.length > 0 ? kept : undefined };
   });
 }
