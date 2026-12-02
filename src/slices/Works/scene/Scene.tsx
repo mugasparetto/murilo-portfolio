@@ -24,6 +24,7 @@ import {
 import { tunnelResources } from "../scene-core/resources";
 import { flight } from "./flight";
 import HudDriver from "./HudDriver";
+import Paper from "./Paper";
 import Posters from "./Posters";
 import WorksTitle from "./WorksTitle";
 import type { WorkImages } from "./works";
@@ -426,6 +427,7 @@ export default function Scene({
       </mesh>
 
       <Posters radial={radial} count={count} images={images} />
+      <Paper radial={radial} count={count} />
       <HudDriver count={count} />
     </group>
   );

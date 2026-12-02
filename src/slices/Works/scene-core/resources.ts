@@ -1,11 +1,12 @@
 import * as THREE from "three";
 
-import { buildTunnel, type TunnelGeometry } from "./geometry";
+import { buildTunnel, paperGeometry, type TunnelGeometry } from "./geometry";
 import { frameAt, makeFrame, type CompiledPath } from "./path";
 import { tunnelPath } from "./presets";
 import {
   makeFluidMaterial,
   makeGridMaterial,
+  makePaperMaterial,
   makePosterMaterial,
   makeShellMaterial,
 } from "./tunnelShader";
@@ -68,6 +69,15 @@ export type TunnelResources = {
    */
   posterMats: THREE.ShaderMaterial[];
   posterMeshes: THREE.Mesh[];
+
+  /**
+   * The poster of the work that is open, as a sheet off the wall — see
+   * ../scene/Paper. One mesh, given the sheet of whichever poster it is;
+   * {@link paperSheet} makes each one the first time it is asked for.
+   */
+  paperMesh: THREE.Mesh;
+  paperMat: THREE.ShaderMaterial;
+  paperSheet: (patch: number) => THREE.BufferGeometry;
 };
 
 /**
@@ -143,6 +153,24 @@ export function tunnelResources(
     return mesh;
   });
 
+  const sheets = new Map<number, THREE.BufferGeometry>();
+  const paperSheet = (patch: number) => {
+    let sheet = sheets.get(patch);
+    if (!sheet) {
+      sheet = paperGeometry(build.patches[patch]);
+      sheets.set(patch, sheet);
+    }
+    return sheet;
+  };
+
+  const paperMat = makePaperMaterial();
+  const paperMesh = new THREE.Mesh(new THREE.BufferGeometry(), paperMat);
+  // Over the posters (2), under the wash (20). It moves every frame and is
+  // laid out in the shader, so it has no bounding sphere worth culling by.
+  paperMesh.renderOrder = 3;
+  paperMesh.frustumCulled = false;
+  paperMesh.visible = false;
+
   const resources: TunnelResources = {
     path,
     build,
@@ -154,6 +182,9 @@ export function tunnelResources(
     posterGroup,
     posterMats,
     posterMeshes,
+    paperMesh,
+    paperMat,
+    paperSheet,
   };
 
   cache.set(key, resources);

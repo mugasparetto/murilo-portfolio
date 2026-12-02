@@ -198,6 +198,75 @@ interface WorkDocumentData {
     prismic.FieldState,
     never
   >;
+
+  /**
+   * Category field in *Work*
+   *
+   * - **Field Type**: Text
+   * - **Placeholder**: Live visuals
+   * - **API ID Path**: work.category
+   * - **Tab**: Main
+   * - **Documentation**: https://prismic.io/docs/fields/text
+   */
+  category: prismic.KeyTextField;
+
+  /**
+   * Client field in *Work*
+   *
+   * - **Field Type**: Text
+   * - **Placeholder**: For Nachtlicht Festival
+   * - **API ID Path**: work.client
+   * - **Tab**: Main
+   * - **Documentation**: https://prismic.io/docs/fields/text
+   */
+  client: prismic.KeyTextField;
+
+  /**
+   * Description field in *Work*
+   *
+   * - **Field Type**: Rich Text
+   * - **Placeholder**: A sentence or two about the work
+   * - **API ID Path**: work.description
+   * - **Tab**: Main
+   * - **Documentation**: https://prismic.io/docs/fields/rich-text
+   */
+  description: prismic.RichTextField;
+
+  /**
+   * Facts field in *Work*
+   *
+   * - **Field Type**: Group
+   * - **Placeholder**: *None*
+   * - **API ID Path**: work.facts[]
+   * - **Tab**: Main
+   * - **Documentation**: https://prismic.io/docs/fields/repeatable-group
+   */
+  facts: prismic.GroupField<Simplify<WorkDocumentDataFactsItem>>;
+}
+
+/**
+ * Item in *Work → Facts*
+ */
+export interface WorkDocumentDataFactsItem {
+  /**
+   * Label field in *Work → Facts*
+   *
+   * - **Field Type**: Text
+   * - **Placeholder**: Medium
+   * - **API ID Path**: work.facts[].label
+   * - **Documentation**: https://prismic.io/docs/fields/text
+   */
+  label: prismic.KeyTextField;
+
+  /**
+   * Value field in *Work → Facts*
+   *
+   * - **Field Type**: Text
+   * - **Placeholder**: Real-time GLSL, 6 projectors
+   * - **API ID Path**: work.facts[].value
+   * - **Documentation**: https://prismic.io/docs/fields/text
+   */
+  value: prismic.KeyTextField;
 }
 
 /**
@@ -421,7 +490,22 @@ export interface WorksSliceDefaultPrimaryWorksItem {
    * - **Documentation**: https://prismic.io/docs/fields/content-relationship
    */
   works: ContentRelationshipFieldWithData<
-    [{ id: "work"; fields: ["thumbnail", "title", "year", "live_url"] }]
+    [
+      {
+        id: "work";
+        fields: [
+          "thumbnail",
+          "thumbnail_secondary",
+          "title",
+          "year",
+          "live_url",
+          "category",
+          "client",
+          "description",
+          { id: "facts"; fields: ["label", "value"] },
+        ];
+      },
+    ]
   >;
 }
 
@@ -493,6 +577,7 @@ declare module "@prismicio/client" {
       HomepageDocumentDataSlicesSlice,
       WorkDocument,
       WorkDocumentData,
+      WorkDocumentDataFactsItem,
       AllDocumentTypes,
       AboutSlice,
       AboutSliceDefaultPrimaryNumbersItem,

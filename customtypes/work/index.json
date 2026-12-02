@@ -49,6 +49,51 @@
           "placeholder": "https://",
           "select": "web"
         }
+      },
+      "category": {
+        "type": "Text",
+        "config": {
+          "label": "Category",
+          "placeholder": "Live visuals"
+        }
+      },
+      "client": {
+        "type": "Text",
+        "config": {
+          "label": "Client",
+          "placeholder": "For Nachtlicht Festival"
+        }
+      },
+      "description": {
+        "type": "StructuredText",
+        "config": {
+          "label": "Description",
+          "placeholder": "A sentence or two about the work",
+          "multi": "paragraph,strong,em,hyperlink"
+        }
+      },
+      "facts": {
+        "type": "Group",
+        "config": {
+          "label": "Facts",
+          "repeat": true,
+          "fields": {
+            "label": {
+              "type": "Text",
+              "config": {
+                "label": "Label",
+                "placeholder": "Medium"
+              }
+            },
+            "value": {
+              "type": "Text",
+              "config": {
+                "label": "Value",
+                "placeholder": "Real-time GLSL, 6 projectors"
+              }
+            }
+          }
+        }
       }
     }
   }

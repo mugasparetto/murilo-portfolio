@@ -507,3 +507,175 @@ export function makePosterMaterial() {
     side: THREE.DoubleSide,
   });
 }
+
+/* ==========================================================================
+   A poster off the wall
+   ========================================================================== */
+
+/**
+ * A work's poster as a sheet of paper: on the wall where it hung, peeled off
+ * it, and flown to where it is shown while the work is open — see
+ * ../scene/Paper, which works out everything per frame and hands it over here
+ * as a frame in view space.
+ *
+ * Every vertex has two places. `position` is where it is on the wall (see
+ * `paperGeometry` in ./geometry), so the sheet starts out as the poster
+ * exactly, curved round the tube. The other is on the sheet laid flat in its
+ * frame — `uO` its middle, `uX` `uY` its sides, `uN` the way it faces — bent
+ * by `uBend` at the corner being pulled and `uDrag` at the one that trails,
+ * and rippled by `uFlutter`. `uPeel` moves each vertex from the first to the
+ * second, the pulled corner (`uGrab`, a direction on the sheet) first and the
+ * far one last: the way a poster comes off a wall.
+ */
+const PAPER_VERT = /* glsl */ `
+  ${FADE_UNIFORMS}
+  uniform float uPeel;
+  uniform vec3 uO;
+  uniform vec3 uX;
+  uniform vec3 uY;
+  uniform vec3 uN;
+  uniform vec2 uSize;
+  uniform vec2 uGrab;
+  uniform float uBend;
+  uniform float uDrag;
+  uniform float uFlutter;
+  uniform float uTime;
+
+  varying vec2 vUv;
+  varying vec3 vView;
+  varying float vFade;
+
+  void main() {
+    vUv = uv;
+
+    // on the sheet, in world units from its middle
+    vec2 p = (uv - 0.5) * uSize;
+
+    // how far towards the pulled corner: 1 there, -1 at the far one
+    float reach = 0.5 * dot(abs(uGrab), uSize);
+    float lead = dot(p, uGrab) / max(reach, 1e-4);
+    float ahead = 0.5 + 0.5 * lead;
+
+    // off the wall: the pulled corner over the first half of the peel, the
+    // far corner over the second
+    float off = clamp(uPeel * 2.0 - (1.0 - ahead), 0.0, 1.0);
+    off = off * off * (3.0 - 2.0 * off);
+
+    // the pulled corner curls up off the sheet, the trailing edge drags
+    float bend = uBend * ahead * ahead - uDrag * (1.0 - ahead) * (1.0 - ahead);
+    bend += uFlutter
+      * sin(6.2832 * (0.55 * uv.x + 0.2 * uv.y) - uTime * 1.3)
+      * (0.65 + 0.35 * sin(3.1416 * uv.y + uTime * 0.7));
+
+    vec3 sheet = uO + uX * p.x + uY * p.y + uN * bend;
+
+    vec4 wall = modelViewMatrix * vec4(position, 1.0);
+    vec3 v = mix(wall.xyz, sheet, off);
+    vView = v;
+
+    // the tunnel's fade while it is on the wall, none once it is off
+    float fog = 1.0 - smoothstep(uFogNear, uFogFar, -wall.z);
+    vFade = mix(fog, 1.0, off);
+
+    gl_Position = projectionMatrix * vec4(v, 1.0);
+  }
+`;
+
+/**
+ * The poster's picture, as ./POSTER_FRAG draws it, lit by the way the sheet
+ * faces so its bends read as paper.
+ *
+ * The light is relative: `uShade` is how much a facet facing `uLight` more or
+ * less squarely than the sheet does at rest (`uRest`) brightens or darkens,
+ * so the picture is its own colours once it settles. The back of the sheet is
+ * plain paper. `uColor` and `uFrame` carry the poster's colour and glowing
+ * border over from the wall (see ../scene/Posters), so nothing changes in the
+ * frame it is handed over in.
+ */
+const PAPER_FRAG = /* glsl */ `
+  uniform sampler2D uMap;
+  uniform vec4 uCrop;
+  uniform float uReady;
+  uniform float uColor;
+  uniform float uFrame;
+  uniform float uOpacity;
+  uniform float uBorder;
+  uniform float uGlow;
+  uniform float uGlowWidth;
+  uniform float uGlowInner;
+  uniform vec3 uLight;
+  uniform float uRest;
+  uniform float uShade;
+
+  varying vec2 vUv;
+  varying vec3 vView;
+  varying float vFade;
+
+  void main() {
+    vec3 img = texture2D(uMap, uCrop.xy + vUv * uCrop.zw).rgb;
+    float grey = dot(img, vec3(0.2126, 0.7152, 0.0722));
+    img = mix(vec3(grey), img, uColor);
+    vec3 col = mix(vec3(0.004), img, uReady);
+
+    // the way the facet faces the camera, from its derivatives: the same on
+    // either side of the sheet
+    vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
+    float lit = 1.0 + uShade * (max(dot(n, uLight), 0.0) - uRest);
+
+    if (!gl_FrontFacing) col = vec3(0.32);
+    col *= max(lit, 0.0);
+
+    vec2 px = max(fwidth(vUv), vec2(1e-6));
+    vec2 d = min(vUv, 1.0 - vUv) / px;
+    float edge = min(d.x, d.y);
+
+    float border = 1.0 - smoothstep(uBorder - 0.5, uBorder + 0.5, edge);
+    col = mix(col, vec3(uGlow), border * uFrame);
+    float inner = exp(-max(edge - uBorder, 0.0) / uGlowWidth);
+    col += vec3(uGlowInner * inner * (1.0 - border) * uFrame);
+
+    gl_FragColor = vec4(col * vFade, clamp(edge, 0.0, 1.0) * uOpacity);
+  }
+`;
+
+export function makePaperMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
+      uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
+      uPeel: { value: 0 },
+      uO: { value: new THREE.Vector3() },
+      uX: { value: new THREE.Vector3(1, 0, 0) },
+      uY: { value: new THREE.Vector3(0, 1, 0) },
+      uN: { value: new THREE.Vector3(0, 0, 1) },
+      uSize: { value: new THREE.Vector2(1, 1) },
+      uGrab: { value: new THREE.Vector2(1, 0) },
+      uBend: { value: 0 },
+      uDrag: { value: 0 },
+      uFlutter: { value: 0 },
+      uTime: { value: 0 },
+      uMap: { value: null as THREE.Texture | null },
+      uCrop: { value: new THREE.Vector4(0, 0, 1, 1) },
+      uReady: { value: 0 },
+      uColor: { value: 1 },
+      uFrame: { value: 0 },
+      uOpacity: { value: 1 },
+      uBorder: { value: 1 },
+      uGlow: { value: 1 },
+      uGlowWidth: { value: 1 },
+      uGlowInner: { value: 0 },
+      uLight: { value: new THREE.Vector3(0, 0, 1) },
+      uRest: { value: 1 },
+      uShade: { value: 0 },
+    },
+    vertexShader: PAPER_VERT,
+    fragmentShader: PAPER_FRAG,
+    transparent: true,
+    // Drawn over the tunnel, not into it: off the wall it is in front of
+    // everything, and on it, it is the poster the frame was showing — see
+    // ../scene/Paper.
+    depthTest: false,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}

@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { PrismicNextLink } from "@prismicio/next";
 
 import { measure, type Layout } from "@/slices/Hero/scene/Name";
@@ -11,7 +17,14 @@ import {
   publishPosterTitle,
   publishPosterView,
 } from "./posterDom";
-import { workLive, workTitle, workYear, type WorkItem } from "./works";
+import { showWork } from "./workDetail";
+import {
+  workLive,
+  workTitle,
+  workUrl,
+  workYear,
+  type WorkItem,
+} from "./works";
 
 /**
  * What goes with the posters on the tunnel's wall: the work's name in the
@@ -43,6 +56,11 @@ import { workLive, workTitle, workYear, type WorkItem } from "./works";
  * They sit side by side under the name and fade with it: only there to be
  * clicked, or tabbed to, while their work is up (`data-on`, `data-shown`).
  * The pointer or the keyboard's focus on them lights their poster's border.
+ *
+ * "View project" is a real link to the work's address, so it can be opened in
+ * a new tab, but a plain click doesn't leave the page: it opens the work in
+ * the tunnel (see ./WorksDetail), and the name moves over to the right with
+ * the rest of it.
  */
 
 export type WorksPostersProps = {
@@ -54,7 +72,7 @@ const LAYER =
   "pointer-events-none fixed inset-0 z-10 h-screen w-full overflow-hidden";
 
 /** the nav's caps, at its sizes */
-const BUTTON =
+export const BUTTON =
   "fly-button group/button inline-flex items-center justify-between gap-4 rounded-xs border border-white px-4 py-2.5 text-xs leading-none tracking-[0.15em] whitespace-nowrap uppercase outline-white focus-visible:outline-2 focus-visible:outline-offset-2 md:text-sm md:tracking-[0.2em]";
 
 /**
@@ -63,7 +81,7 @@ const BUTTON =
  * leaves a gap like the labels'. The eye's stroke is thinner in its units
  * because it is drawn bigger; on screen it lands near the arrow's weight.
  */
-function Eye({ className }: { className?: string }) {
+export function Eye({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 2 24 20"
@@ -79,7 +97,7 @@ function Eye({ className }: { className?: string }) {
   );
 }
 
-function ArrowUpRight({ className }: { className?: string }) {
+export function ArrowUpRight({ className }: { className?: string }) {
   return (
     <svg
       viewBox="3 3 18 18"
@@ -101,7 +119,7 @@ function ArrowUpRight({ className }: { className?: string }) {
  * axes. See `fly-*` in globals.css. `size` is the box it rolls in, and so the
  * distance between the two copies.
  */
-function Fly({
+export function Fly({
   dir,
   icon: Icon,
   size,
@@ -123,7 +141,7 @@ function Fly({
 }
 
 /** a label in two stacked copies, so a hover rolls it like the nav's links */
-function Roll({ children }: { children: string }) {
+export function Roll({ children }: { children: string }) {
   return (
     <span className="relative inline-block overflow-hidden align-middle">
       <span className="block transition-transform duration-300 ease-out group-hover/button:translate-y-full group-focus-visible/button:translate-y-full motion-reduce:transition-none">
@@ -139,9 +157,31 @@ function Roll({ children }: { children: string }) {
   );
 }
 
+/**
+ * A plain click on a link to a work opens it in the tunnel instead of
+ * following it; a click meant for a new tab or window is left alone.
+ */
+export function openInTunnel(e: MouseEvent<HTMLAnchorElement>, url: string | null) {
+  if (
+    !url ||
+    e.defaultPrevented ||
+    e.button !== 0 ||
+    e.metaKey ||
+    e.ctrlKey ||
+    e.shiftKey ||
+    e.altKey
+  ) {
+    return;
+  }
+
+  e.preventDefault();
+  showWork(url);
+}
+
 function PosterActions({ index, item }: { index: number; item: WorkItem }) {
   const title = workTitle(item);
   const live = workLive(item);
+  const url = workUrl(item);
 
   return (
     <div
@@ -166,6 +206,7 @@ function PosterActions({ index, item }: { index: number; item: WorkItem }) {
           return () => publishPosterView(index, null);
         }}
         field={item.works}
+        onClick={(e) => openInTunnel(e, url)}
         aria-label={`View project: ${title}`}
         className={`${BUTTON} bg-white text-black`}
       >
@@ -200,9 +241,9 @@ const FACE = '800 100px "Monument Extended"';
  */
 const PAD = 0.08;
 
-function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
+/** a work's name as it is set in the tunnel: the caps, laid out in the real face */
+export function useTitleLayout(item: WorkItem) {
   const caps = workTitle(item).trim().toUpperCase();
-  const year = workYear(item);
   const [layout, setLayout] = useState<Layout | null>(null);
 
   // measured in the real face, so wait for it if it is not in yet
@@ -225,6 +266,46 @@ function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
     };
   }, [caps]);
 
+  return { caps, layout };
+}
+
+/**
+ * The name, as an SVG drawn round its own ink — so its box is the caps', and
+ * two of them of different sizes are the same shape. `--ratio` on an ancestor
+ * is the caps' width over their height, for sizing it.
+ */
+export function TitleSvg({
+  caps,
+  layout,
+  className,
+}: {
+  caps: string;
+  layout: Layout;
+  className: string;
+}) {
+  return (
+    <svg
+      viewBox={`${-layout.inkW / 2} ${-layout.cap * PAD} ${layout.inkW} ${layout.cap * (1 + 2 * PAD)}`}
+      className={className}
+    >
+      <text
+        x={layout.origins[0]}
+        y={layout.baselines[0]}
+        fill="#fff"
+        fontFamily='"Monument Extended", sans-serif'
+        fontWeight={800}
+        fontSize={100}
+      >
+        {caps}
+      </text>
+    </svg>
+  );
+}
+
+function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
+  const year = workYear(item);
+  const { caps, layout } = useTitleLayout(item);
+
   return (
     <div
       ref={(el) => {
@@ -241,7 +322,7 @@ function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
       {year && (
         <div
           aria-hidden
-          className="poster-roll absolute bottom-full left-1/2 mb-3 w-max -translate-x-1/2 md:mb-4"
+          className="poster-roll poster-year absolute bottom-full left-1/2 mb-3 w-max -translate-x-1/2 md:mb-4"
         >
           <span className="block text-xs leading-none tracking-[0.2em] text-white/70 tabular-nums md:text-sm">
             {year}
@@ -254,21 +335,11 @@ function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
         // but never more than the middle of the screen between the posters:
         // a long name comes down in size rather than running onto them.
         <div aria-hidden className="poster-roll">
-          <svg
-            viewBox={`${-layout.inkW / 2} ${-layout.cap * PAD} ${layout.inkW} ${layout.cap * (1 + 2 * PAD)}`}
+          <TitleSvg
+            caps={caps}
+            layout={layout}
             className="block h-auto w-[min(84vw,calc(9vw*var(--ratio)))] overflow-visible md:w-[min(44vw,calc(10vh*var(--ratio)))]"
-          >
-            <text
-              x={layout.origins[0]}
-              y={layout.baselines[0]}
-              fill="#fff"
-              fontFamily='"Monument Extended", sans-serif'
-              fontWeight={800}
-              fontSize={100}
-            >
-              {caps}
-            </text>
-          </svg>
+          />
         </div>
       )}
 

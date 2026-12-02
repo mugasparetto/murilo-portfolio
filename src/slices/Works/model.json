@@ -32,7 +32,14 @@
                         "thumbnail_secondary",
                         "title",
                         "year",
-                        "live_url"
+                        "live_url",
+                        "category",
+                        "client",
+                        "description",
+                        {
+                          "id": "facts",
+                          "fields": ["label", "value"]
+                        }
                       ]
                     }
                   ]
