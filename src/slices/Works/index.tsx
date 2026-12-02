@@ -189,6 +189,11 @@ const Works: FC<WorksProps> = ({ slice }) => {
       className="pointer-events-none relative"
       style={{ height: `${heightVh}vh`, marginTop: `${-overlapVh}vh` }}
     >
+      {/* The section's heading in the DOM, at every width — the wall title is
+          canvas, and <WorksHud />'s word is hidden below xl and inert whenever
+          the HUD is off, so that one is only decoration. */}
+      <h2 className="sr-only">Works</h2>
+
       <WorksPosters works={works} />
       <WorksDetail works={works} />
       <WorksHud titles={works.map(workTitle)} />
