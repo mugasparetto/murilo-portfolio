@@ -57,12 +57,11 @@ export type TunnelResources = {
   } | null;
 
   /**
-   * The posters, in a scene of their own: drawn after the post chain, over the
-   * finished frame, so nothing grades them — see ../scene/Posters. First in it
-   * is the shell again, depth only, so a poster round a corner or behind the
-   * curl is still hidden by the wall in front of it.
+   * The posters, as one group for <Scene /> to hang in the tunnel. Drawn with
+   * the rest of it, so they go through the post chain like everything else —
+   * see ../scene/Posters.
    */
-  posterScene: THREE.Scene;
+  posterGroup: THREE.Group;
   /**
    * One per card on the path, in the same order, each with its own image. A
    * mesh's `userData.poster` is the work it shows — a work can have several.
@@ -123,32 +122,24 @@ export function tunnelResources(
 
   const shellMat = makeShellMaterial();
 
-  // The shell's depth, and nothing else: the same geometry, so the same draw
-  // range <Scene /> sets on it each frame, and the same offset in depth, so a
-  // poster lifted off it by a hair is in front where it should be.
-  const posterScene = new THREE.Scene();
-  const shellDepth = new THREE.Mesh(
-    build.shell,
-    new THREE.MeshBasicMaterial({
-      colorWrite: false,
-      side: THREE.DoubleSide,
-      polygonOffset: shellMat.polygonOffset,
-      polygonOffsetFactor: shellMat.polygonOffsetFactor,
-      polygonOffsetUnits: shellMat.polygonOffsetUnits,
-    }),
-  );
-  shellDepth.frustumCulled = false;
-  shellDepth.renderOrder = 0;
-  posterScene.add(shellDepth);
+  // The shell is opaque, so it has filled the depth buffer before any of
+  // these is drawn: a poster round a corner or behind the curl is hidden by
+  // the wall in front of it, and one lifted off its own cells by a hair (see
+  // `POSTER_LIFT` in ./geometry) is in front of them, past the shell's depth
+  // offset.
+  const posterGroup = new THREE.Group();
 
   const posterMats = build.patches.map(() => makePosterMaterial());
   const posterMeshes = build.patches.map((patch, i) => {
     const mesh = new THREE.Mesh(patch.geometry, posterMats[i]);
     // Small enough to cull, and still: its sphere is computed once in
     // ./geometry, and it is what the pointer is tested against first.
-    mesh.renderOrder = 1;
+    //
+    // After the grid (1): the poster covers the cells it hangs on, so the
+    // lines inside it are under the picture, as they would be on a real wall.
+    mesh.renderOrder = 2;
     mesh.userData.poster = patch.work;
-    posterScene.add(mesh);
+    posterGroup.add(mesh);
     return mesh;
   });
 
@@ -160,7 +151,7 @@ export function tunnelResources(
     poolMat,
     washMat,
     poolFrame,
-    posterScene,
+    posterGroup,
     posterMats,
     posterMeshes,
   };

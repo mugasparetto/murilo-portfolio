@@ -28,16 +28,14 @@ import type { WorkImages } from "./works";
  * columns. It also goes into the fog with the wall and is hidden by it round
  * a corner, which markup cannot be.
  *
- * ── Drawn after the post chain ────────────────────────────────────────────
+ * ── Graded with the frame ─────────────────────────────────────────────────
  *
- * In the scene, a poster would be graded with the rest of the frame: the bloom
- * puts a halo round any white in it, the vignette takes half its brightness at
- * the side of the screen, which is where a wall poster is, and the grain goes
- * over the picture. So the posters are a scene of their own, drawn at priority
- * 1.5, after <EffectComposer /> has put the finished frame on the screen at 1
- * and before <ParallaxRig /> moves the camera off the flight at 10. They are
- * drawn over that frame as they are, the image's own colours, against the
- * shell's depth so a wall in front still hides them.
+ * The meshes hang in the tunnel's own group (<Scene /> mounts
+ * `posterGroup`), so <EffectComposer /> draws them with everything else and
+ * they get the whole grade: the grain, the vignette, and the bloom on any
+ * white in the picture. They used to be a pass of their own after the
+ * composer, which kept them clean but made them the one thing in the frame
+ * without grain, so they looked pasted on.
  *
  * ── What goes with them ───────────────────────────────────────────────────
  *
@@ -45,7 +43,9 @@ import type { WorkImages } from "./works";
  * and everything below is by work, not by poster: pointing at either lights
  * both.
  *
- * Pointed at, a work's posters show a white border, which is in their shader.
+ * The posters are black and white until pointed at. Pointed at, a work's
+ * posters come up in colour with a glowing white border (see `GLOW`), which
+ * is in their shader.
  * Which work is pointed at is worked out here, by testing the pointer against
  * the posters each frame — not only when it moves, because the posters move
  * under a still pointer as the page scrolls. Clicking a poster follows its
@@ -77,7 +77,16 @@ const LEAVE_GRACE = 0.15;
 const PICK_REACH = 0.7;
 
 /** the site's border, in CSS px — see the poster shader */
-const BORDER_PX = 4;
+const BORDER_PX = 1;
+
+/**
+ * A pointed-at poster's glow — see the poster shader. `border` is how much
+ * brighter than white the border is drawn: the bloom's threshold is 0.8, so
+ * anything over 1 spreads, and the further over, the wider and brighter the
+ * halo. `inner` is the white laid just inside the border at its strongest,
+ * and `px` how far in that falls off, in CSS px.
+ */
+const GLOW = { border: 4, inner: 0.05, px: 18 };
 
 /** what a link, a field or a button looks like to the pointer */
 const INTERACTIVE =
@@ -98,9 +107,10 @@ function loadTexture(url: string, anisotropy: number) {
     new THREE.TextureLoader().setCrossOrigin("anonymous").load(
       url,
       (tex) => {
-        // Drawn straight over the finished frame, which is already in display
-        // space, so the bytes go to the screen as they are.
-        tex.colorSpace = THREE.NoColorSpace;
+        // Drawn into the composer's linear buffer, which is encoded for the
+        // screen only at the end of the chain: sampled as sRGB, so the GPU
+        // decodes it on the way in.
+        tex.colorSpace = THREE.SRGBColorSpace;
         // a wall poster is only ever seen at a slant
         tex.anisotropy = anisotropy;
         tex.needsUpdate = true;
@@ -437,6 +447,9 @@ export default function Posters({
       mat.uniforms.uHover.value = hover;
       mat.uniforms.uOpacity.value = fade;
       mat.uniforms.uBorder.value = BORDER_PX * ratio;
+      mat.uniforms.uGlow.value = GLOW.border;
+      mat.uniforms.uGlowInner.value = GLOW.inner;
+      mat.uniforms.uGlowWidth.value = GLOW.px * ratio;
 
       if (patch.work === u.selected) {
         const depth = scratch.p
@@ -470,25 +483,9 @@ export default function Posters({
     for (let i = 0; i < works; i++) show(i, i === title, i === title);
   }, 0.6);
 
-  // ── The pass ──────────────────────────────────────────────────────────
-  useFrame((state) => {
-    const live = tunnelResources(radial, count);
-    if (!live || !flight.active || live.posterMeshes.length === 0) return;
+  const live = tunnelResources(radial, count);
+  if (!live) return null;
 
-    // Nothing to draw unless a poster is within the fog's reach.
-    const reach = TUNNEL.fogFar * TUNNEL.scale;
-    const near = live.build.patches.some(
-      (patch) => patch.to > flight.s - reach && patch.from < flight.s + reach,
-    );
-    if (!near) return;
-
-    const auto = gl.autoClear;
-    gl.autoClear = false;
-    gl.setRenderTarget(null);
-    gl.clearDepth();
-    gl.render(live.posterScene, state.camera);
-    gl.autoClear = auto;
-  }, 1.5);
-
-  return null;
+  // the meshes outlive this node — see ../scene-core/resources
+  return <primitive object={live.posterGroup} dispose={null} />;
 }

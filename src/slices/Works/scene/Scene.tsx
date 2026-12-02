@@ -52,8 +52,8 @@ import { worksProgress } from "./worksScroll";
  * composer is about to use. Written after the composer instead — where
  * <ParallaxRig /> sits, at 10 — the DOM would be a frame ahead of the wall it
  * is anchored to, and on a fast scroll that reads as the buttons swimming
- * against it. The posters themselves are drawn at 1.5, after the composer and
- * before the rig, with this same camera.
+ * against it. The posters themselves are part of this group, so the composer
+ * draws them with the same camera as the rest of the tunnel.
  *
  * Nothing has to hand the camera back, either. <ParallaxRig /> keeps writing it
  * at 10 whether this ran or not, so the last thing to touch the camera in any
