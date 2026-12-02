@@ -13,7 +13,7 @@ import {
   publishHudStage,
   useHud,
 } from "./hud";
-import { worksScrollY } from "./worksScroll";
+import { flyToWorks } from "./worksScroll";
 
 /**
  * The Works section's instrument row, in the bottom-right corner.
@@ -52,18 +52,6 @@ const unit = (x: string) => `clamp(0, ${x}, 1)`;
 
 /** the most a tick's hit area reaches either side of it */
 const HIT_HALF = "16px";
-
-/**
- * A fly-to's length in seconds. It grows with the distance, but by less and
- * less, so the next card over is a short hop and the far end of the tunnel is
- * not a long wait.
- */
-const flyDuration = (screens: number) =>
-  Math.min(2.4, 0.8 + 0.5 * Math.sqrt(screens));
-
-/** ease in and out: pull away from where the page was, settle on the card */
-const flyEase = (t: number) =>
-  t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 
 /**
  * One digit as a strip of all ten, rolled to the one showing — so the counter
@@ -111,29 +99,7 @@ export default function WorksHud({ titles }: { titles: string[] }) {
     };
   }, [total]);
 
-  // Through Lenis, not `window.scrollTo`, because Lenis owns the scroll: a
-  // native scroll would be overwritten on its next frame. A wheel or a finger
-  // during the flight takes over from it, as it does from any Lenis scroll.
-  const flyTo = useCallback(
-    (t: number) => {
-      if (!lenis) return;
-
-      // Onto the tick itself, so the cursor stops on the mark that was clicked.
-      // A couple of pixels past it, because the tick is the exact moment the
-      // count turns over, and a scroll rounded to the device pixel can stop
-      // just short of it with the count one behind. Two pixels of a flight
-      // thousands long is nothing on the rail.
-      const y = Math.ceil(worksScrollY(t)) + 2;
-      const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      lenis.scrollTo(y, {
-        duration: flyDuration(Math.abs(y - window.scrollY) / innerHeight),
-        easing: flyEase,
-        immediate: still,
-      });
-    },
-    [lenis],
-  );
+  const flyTo = useCallback((t: number) => flyToWorks(lenis, t), [lenis]);
 
   const showing = ticks.length > 0;
 

@@ -1,5 +1,7 @@
 "use client";
 
+import type Lenis from "lenis";
+
 import { cssVh } from "@/app/helpers/viewport";
 
 /**
@@ -94,6 +96,54 @@ export function worksProgress(scrollY: number) {
  */
 export function worksScrollY(progress: number) {
   return state.top + progress * Math.max(0, state.height - cssVh());
+}
+
+/**
+ * A fly-to's length in seconds. It grows with the distance, but by less and
+ * less, so the next card over is a short hop and the far end of the tunnel is
+ * not a long wait.
+ */
+const flyDuration = (screens: number) =>
+  Math.min(2.4, 0.8 + 0.5 * Math.sqrt(screens));
+
+/** ease in and out: pull away from where the page was, settle on the card */
+const flyEase = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+
+/**
+ * Fly the page to `progress` along the flight: a scroll, so the tunnel plays
+ * through on the way exactly as if it had been scrolled by hand. What the HUD's
+ * ticks and the posters on the wall both do when clicked.
+ *
+ * Through Lenis, not `window.scrollTo`, because Lenis owns the scroll: a
+ * native scroll would be overwritten on its next frame. A wheel or a finger
+ * during the flight takes over from it, as it does from any Lenis scroll.
+ *
+ * `onArrive` runs once the page is there, and only if the flight got there
+ * itself: a wheel, a finger or another fly-to taking over from it replaces
+ * Lenis's callbacks, so it never runs.
+ */
+export function flyToWorks(
+  lenis: Lenis | undefined,
+  progress: number,
+  onArrive?: () => void,
+) {
+  if (!lenis) return;
+
+  // Onto the moment itself, so the HUD's cursor stops on the mark for it. A
+  // couple of pixels past, because that is the exact moment the count turns
+  // over, and a scroll rounded to the device pixel can stop just short of it
+  // with the count one behind. Two pixels of a flight thousands long is
+  // nothing on the rail.
+  const y = Math.ceil(worksScrollY(progress)) + 2;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  lenis.scrollTo(y, {
+    duration: flyDuration(Math.abs(y - window.scrollY) / innerHeight),
+    easing: flyEase,
+    immediate: still,
+    onComplete: onArrive,
+  });
 }
 
 /** Hands the flight's figures over — see {@link figures}. */

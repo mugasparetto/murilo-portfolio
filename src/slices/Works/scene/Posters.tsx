@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
+import { useLenis } from "lenis/react";
 
 import { setPageCursor } from "@/app/helpers/cursor";
 
 import { posterSpans, TUNNEL } from "../scene-core/presets";
 import { tunnelResources } from "../scene-core/resources";
 import { flight } from "./flight";
+import { hudLayout } from "./hud";
 import {
   posterActions,
   posterFocus,
@@ -16,6 +18,7 @@ import {
   posterView,
 } from "./posterDom";
 import type { WorkImages } from "./works";
+import { flyToWorks } from "./worksScroll";
 
 /**
  * The works, as posters on the tunnel's wall.
@@ -48,11 +51,15 @@ import type { WorkImages } from "./works";
  * is in their shader.
  * Which work is pointed at is worked out here, by testing the pointer against
  * the posters each frame — not only when it moves, because the posters move
- * under a still pointer as the page scrolls. Clicking a poster follows its
- * work's view link. On a touch screen there is nothing to point with, so a tap
- * picks a work, and a second tap on either of its posters opens it. The
- * pointer on a work's buttons, or the keyboard's focus in them, shows its
- * posters the same way.
+ * under a still pointer as the page scrolls. Clicking a poster of the work
+ * that is up (below) follows its view link; clicking one of any other work
+ * flies the page to it, as its tick in the HUD does (see ./WorksHud), and
+ * follows its link on arrival — unless a wheel or a finger takes over on the
+ * way. On a touch screen there is nothing to point with, so a tap on the work
+ * that is up picks it, and a second tap on either of its posters opens it; a
+ * tap on any other work flies to it and opens it the same way. The pointer on
+ * a work's buttons, or the keyboard's focus in them, shows its posters the
+ * same way.
  *
  * And the work that is up in the middle of the tunnel — its name, year and
  * buttons (see ./WorksPosters): only ever the one the flight has up (see
@@ -160,6 +167,16 @@ export default function Posters({
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
 
+  // read from the handlers, which are bound once
+  const lenis = useLenis();
+  const lenisRef = useRef(lenis);
+  useEffect(() => {
+    lenisRef.current = lenis;
+  }, [lenis]);
+
+  /** what a click on a work's poster does — set by the pointer's effect */
+  const goRef = useRef<(work: number) => void>(() => {});
+
   const scratch = useMemo(
     () => ({
       raycaster: new THREE.Raycaster(),
@@ -249,6 +266,22 @@ export default function Posters({
     const p = pointer.current;
     const state = ui.current;
 
+    /**
+     * A click on a work's poster: open it if it is the one up, or fly to it —
+     * to the moment it is presented, where its tick in the HUD sends the page
+     * — and open it there.
+     */
+    const go = (work: number) => {
+      const open = () => posterView(work)?.click();
+      if (work === state.title) {
+        open();
+        return;
+      }
+
+      const t = hudLayout(count).ticks[work];
+      if (t != null) flyToWorks(lenisRef.current, t, open);
+    };
+
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === "touch") return;
 
@@ -284,8 +317,10 @@ export default function Posters({
         return;
       }
 
-      if (state.hovered >= 0) posterView(state.hovered)?.click();
+      if (state.hovered >= 0) go(state.hovered);
     };
+
+    goRef.current = go;
 
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerdown", onDown, { passive: true });
@@ -304,7 +339,7 @@ export default function Posters({
         state.cursor = false;
       }
     };
-  }, []);
+  }, [count]);
 
   useFrame((state, delta) => {
     const live = tunnelResources(radial, count);
@@ -404,7 +439,12 @@ export default function Posters({
       const hit = pick(p.tap.x, p.tap.y);
       p.tap = null;
 
-      if (hit >= 0 && hit === u.selected) posterView(hit)?.click();
+      // the work that is up opens on a second tap; any other flies there at
+      // once and opens on arrival
+      if (hit >= 0 && hit !== u.title) {
+        u.selected = hit;
+        goRef.current(hit);
+      } else if (hit >= 0 && hit === u.selected) posterView(hit)?.click();
       else u.selected = hit;
     }
 
