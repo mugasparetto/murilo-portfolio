@@ -5,13 +5,22 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
 } from "react";
 import { usePathname } from "next/navigation";
+import Lenis from "lenis";
 import { useLenis } from "lenis/react";
 import { PrismicRichText } from "@prismicio/react";
 
 import { blockInset } from "@/slices/Hero/scene/Name";
+
+import {
+  detailScroll,
+  panelScroll,
+  releaseName,
+  resetPanelScroll,
+} from "./detailScroll";
 
 import { posterSpans } from "../scene-core/presets";
 import { flight } from "./flight";
@@ -39,10 +48,12 @@ import {
   workDescription,
   workFacts,
   workLive,
+  workMedias,
   workTitle,
   workUrl,
   workYear,
   type WorkItem,
+  type WorkMedia,
 } from "./works";
 import { flyToWorks } from "./worksScroll";
 
@@ -54,7 +65,9 @@ import { flyToWorks } from "./worksScroll";
  * like a sheet of paper and settles on the left (./Paper), and its name moves
  * over to the right, where the rest of the work comes in under it — what kind
  * of work, the year, who for, a paragraph, its facts, the live site, and the
- * next piece.
+ * next piece. Under all that, its pictures and films, the width of the two
+ * columns, the first just showing at the foot of the screen: the panel
+ * scrolls, and the poster and the name go up with it (./detailScroll).
  *
  * ── The address is the state ──────────────────────────────────────────────
  *
@@ -106,13 +119,87 @@ const frames = (n: number) =>
   });
 
 /**
- * The name's place in the panel, set to the size the panel sets it at — see
- * the class on the slot. `--ratio` is the caps' width over their height.
+ * One of a work's pictures or films, as wide as the panel's two columns.
+ *
+ * A film plays, muted and looped, only while its work is open and it is on
+ * the screen, and loads nothing until then.
+ */
+function Media({
+  media,
+  open,
+  label,
+}: {
+  media: WorkMedia;
+  open: boolean;
+  label: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (!open) {
+      video.pause();
+      return;
+    }
+
+    const io = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void video.play().catch(() => {});
+      else video.pause();
+    });
+    io.observe(video);
+    return () => {
+      io.disconnect();
+      video.pause();
+    };
+  }, [open]);
+
+  const sized =
+    media.width && media.height
+      ? { width: media.width, height: media.height }
+      : {};
+
+  return media.kind === "video" ? (
+    <video
+      ref={videoRef}
+      src={media.url}
+      aria-label={label}
+      muted
+      loop
+      playsInline
+      preload="none"
+      {...sized}
+      className="block h-auto w-full bg-white/5"
+    />
+  ) : (
+    // eslint-disable-next-line @next/next/no-img-element -- Prismic's CDN sizes it
+    <img
+      src={media.url}
+      srcSet={media.srcSet ?? undefined}
+      sizes="(min-width: 64rem) 83vw, (min-width: 48rem) 88vw, 88vw"
+      alt={label}
+      loading="lazy"
+      decoding="async"
+      {...sized}
+      className="block h-auto w-full bg-white/5"
+    />
+  );
+}
+
+/**
+ * A work's panel, and its own scroll: the whole layer, so its pictures can run
+ * on under both columns — see ./detailScroll for how the poster and the name
+ * keep up with it.
+ *
+ * Its pictures are only put in while it is the work up, or the last one, so
+ * the works that aren't open load none of theirs.
  */
 function Panel({
   index,
   item,
   open,
+  withMedia,
   next,
   slotRef,
   headingRef,
@@ -120,10 +207,46 @@ function Panel({
   index: number;
   item: WorkItem;
   open: boolean;
+  withMedia: boolean;
   next: { url: string; title: string } | null;
   slotRef: (el: HTMLElement | null) => void;
   headingRef: (el: HTMLElement | null) => void;
 }) {
+  const scrollerRef = useRef<HTMLElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  // its own Lenis, moved from the frame loop — see ./detailScroll
+  useEffect(() => {
+    const el = scrollerRef.current;
+    const content = bodyRef.current;
+    if (!el || !content) return;
+
+    const lenis = new Lenis({
+      wrapper: el,
+      content,
+      autoRaf: false,
+      lerp: 0.07,
+      smoothWheel: true,
+      syncTouch: true,
+    });
+    lenis.stop();
+    detailScroll.panels[index] = { lenis, el };
+
+    return () => {
+      lenis.destroy();
+      if (detailScroll.panels[index]?.lenis === lenis) {
+        detailScroll.panels[index] = null;
+      }
+    };
+  }, [index]);
+
+  // scrolls only while open; on the way out it stays where it was left
+  useEffect(() => {
+    const lenis = detailScroll.panels[index]?.lenis;
+    if (open) lenis?.start();
+    else lenis?.stop();
+  }, [open, index]);
+
   const { caps, layout } = useTitleLayout(item);
   const title = workTitle(item);
   const client = workClient(item);
@@ -134,147 +257,192 @@ function Panel({
     .filter(Boolean)
     .join(" · ");
 
+  const medias = withMedia ? workMedias(item) : [];
+
   const id = `work-detail-${index}`;
   const step = (i: number) => ({ "--i": i }) as CSSProperties;
 
   return (
     <section
+      ref={scrollerRef}
       data-open={open || undefined}
       inert={!open}
       aria-labelledby={id}
-      // its own scroll on a phone, where it can run longer than its box
+      // its own scroll, not the page's — see ./detailScroll
       data-lenis-prevent
-      // Under the poster on a phone; from md beside it, as tall as it is at
-      // least, its last row (the live site and the next piece) on the
-      // poster's bottom edge. See `.detail-frame` in globals.css.
-      className="detail-panel absolute right-(--px) bottom-[calc(var(--block-inset)+3.5rem)] left-(--px) top-[calc(var(--py)+var(--ph)+var(--gap))] overflow-y-auto overscroll-contain data-open:pointer-events-auto md:top-(--py) md:bottom-auto md:left-auto md:flex md:min-h-(--ph) md:w-(--panel) md:flex-col md:overflow-visible"
+      className="detail-panel absolute inset-0 overflow-y-auto overscroll-contain data-open:pointer-events-auto"
     >
       <div
-        className="detail-item flex items-center justify-between gap-4"
-        style={step(0)}
+        ref={bodyRef}
+        className="px-(--px) pt-(--py) pb-[calc(var(--block-inset)+3.5rem)] md:pb-(--py)"
       >
-        <p className={`${TYPE} flex items-center gap-2.5 text-white/70`}>
-          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-white" />
-          {eyebrow || "Selected work"}
-        </p>
+        {/* The poster, then the panel: under it on a phone, beside it from md
+            and as tall as it at least, its rows centred on it. See
+            `.detail-frame` in globals.css. */}
+        <div className="md:flex md:gap-(--gap)">
+          {/* The poster's place. It is drawn there by ./Paper, into the
+              layer's own slot (below), and moved up with this scroll. */}
+          <div aria-hidden className="h-(--ph) w-(--pw) shrink-0" />
 
-        <button
-          type="button"
-          onClick={closeWork}
-          className={`${TYPE} -m-2 flex cursor-pointer items-center gap-2 p-2 text-white/70 transition-colors hover:text-white focus-visible:outline-1 focus-visible:outline-white/60`}
-        >
-          Close
-          <svg
-            aria-hidden
-            viewBox="0 0 10 10"
-            className="size-[0.8em]"
-            stroke="currentColor"
-            strokeWidth={1.5}
-          >
-            <path d="M1 1L9 9M9 1L1 9" />
-          </svg>
-        </button>
-      </div>
-
-      <h2
-        ref={headingRef}
-        id={id}
-        tabIndex={-1}
-        className="mt-4 outline-none md:mt-5"
-      >
-        <span className="sr-only">{title}</span>
-        {/* Where the name in the middle of the tunnel lands. Invisible: it is
-            the real one that is seen, moved onto this. */}
-        <span
-          ref={slotRef}
-          aria-hidden
-          className="invisible block"
-          style={
-            layout
-              ? {
-                  width: `min(100%, calc(var(--detail-cap) * ${layout.inkW / layout.cap}))`,
-                }
-              : undefined
-          }
-        >
-          {layout && (
-            <TitleSvg caps={caps} layout={layout} className="block h-auto w-full" />
-          )}
-        </span>
-      </h2>
-
-      {client && (
-        <p
-          className="detail-item mt-2.5 text-sm text-white md:mt-3 md:text-base"
-          style={step(1)}
-        >
-          {client}
-        </p>
-      )}
-
-      {description && (
-        <div
-          className="detail-item mt-5 text-[0.8125rem] leading-relaxed text-white/70 md:mt-6 md:text-sm"
-          style={step(2)}
-        >
-          <PrismicRichText
-            field={description}
-            components={{
-              paragraph: ({ children }) => (
-                <p className="mt-3 first:mt-0">{children}</p>
-              ),
-            }}
-          />
-        </div>
-      )}
-
-      {facts.length > 0 && (
-        <dl
-          className="detail-item mt-6 border-b border-white/15 md:mt-7"
-          style={step(3)}
-        >
-          {facts.map(({ label, value }, i) => (
+          <div className="mt-(--gap) md:mt-0 md:flex md:min-h-(--ph) md:w-(--panel) md:shrink-0 md:flex-col md:justify-center">
             <div
-              key={i}
-              className="flex items-baseline justify-between gap-6 border-t border-white/15 py-2.5 md:py-3"
+              className="detail-item flex items-center justify-between gap-4"
+              style={step(0)}
             >
-              <dt className={`${TYPE} shrink-0 text-white/50`}>{label}</dt>
-              <dd className="text-right text-xs md:text-sm">{value}</dd>
+              <p className={`${TYPE} flex items-center gap-2.5 text-white/70`}>
+                <span
+                  aria-hidden
+                  className="size-1.5 shrink-0 rounded-full bg-white"
+                />
+                {eyebrow || "Selected work"}
+              </p>
+
+              <button
+                type="button"
+                onClick={closeWork}
+                className={`${TYPE} -m-2 flex cursor-pointer items-center gap-2 p-2 text-white/70 transition-colors hover:text-white focus-visible:outline-1 focus-visible:outline-white/60`}
+              >
+                Close
+                <svg
+                  aria-hidden
+                  viewBox="0 0 10 10"
+                  className="size-[0.8em]"
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+                >
+                  <path d="M1 1L9 9M9 1L1 9" />
+                </svg>
+              </button>
             </div>
-          ))}
-        </dl>
-      )}
 
-      <div
-        className="detail-item mt-7 flex items-end justify-between gap-6 md:mt-auto md:pt-8"
-        style={step(4)}
-      >
-        {live ? (
-          <a
-            href={live}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Visit the live website: ${title} (opens in a new tab)`}
-            className={`${BUTTON} bg-white text-black`}
-          >
-            <Roll>Live website</Roll>
-            <Fly dir={[1, -1]} icon={ArrowUpRight} size="size-[0.9em]" />
-          </a>
-        ) : (
-          <span />
-        )}
+            <h2
+              ref={headingRef}
+              id={id}
+              tabIndex={-1}
+              className="mt-4 outline-none md:mt-5"
+            >
+              <span className="sr-only">{title}</span>
+              {/* Where the name in the middle of the tunnel lands. Invisible: it is
+            the real one that is seen, moved onto this. */}
+              <span
+                ref={slotRef}
+                aria-hidden
+                className="invisible block"
+                style={
+                  layout
+                    ? {
+                        width: `min(100%, calc(var(--detail-cap) * ${layout.inkW / layout.cap}))`,
+                      }
+                    : undefined
+                }
+              >
+                {layout && (
+                  <TitleSvg
+                    caps={caps}
+                    layout={layout}
+                    className="block h-auto w-full"
+                  />
+                )}
+              </span>
+            </h2>
 
-        {next && (
-          <a
-            href={next.url}
-            onClick={(e) => openInTunnel(e, next.url)}
-            className="group/next -m-2 p-2 text-right focus-visible:outline-1 focus-visible:outline-white/60"
+            {client && (
+              <p
+                className="detail-item mt-2.5 text-sm text-white md:mt-3 md:text-base"
+                style={step(1)}
+              >
+                {client}
+              </p>
+            )}
+
+            {description && (
+              <div
+                className="detail-item mt-5 text-[0.8125rem] leading-relaxed text-white/70 md:mt-6 md:text-sm"
+                style={step(2)}
+              >
+                <PrismicRichText
+                  field={description}
+                  components={{
+                    paragraph: ({ children }) => (
+                      <p className="mt-3 first:mt-0">{children}</p>
+                    ),
+                  }}
+                />
+              </div>
+            )}
+
+            {facts.length > 0 && (
+              <dl
+                className="detail-item mt-6 border-b border-white/15 md:mt-7"
+                style={step(3)}
+              >
+                {facts.map(({ label, value }, i) => (
+                  <div
+                    key={i}
+                    className="flex items-baseline justify-between gap-6 border-t border-white/15 py-2.5 md:py-3"
+                  >
+                    <dt className={`${TYPE} shrink-0 text-white/50`}>
+                      {label}
+                    </dt>
+                    <dd className="text-right text-xs md:text-sm">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+
+            <div
+              className="detail-item mt-7 flex items-end justify-between gap-6 "
+              style={step(4)}
+            >
+              {live ? (
+                <a
+                  href={live}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Visit the live website: ${title} (opens in a new tab)`}
+                  className={`${BUTTON} bg-white text-black`}
+                >
+                  <Roll>Live website</Roll>
+                  <Fly dir={[1, -1]} icon={ArrowUpRight} size="size-[0.9em]" />
+                </a>
+              ) : (
+                <span />
+              )}
+
+              {next && (
+                <a
+                  href={next.url}
+                  onClick={(e) => openInTunnel(e, next.url)}
+                  className="group/next -m-2 p-2 text-right focus-visible:outline-1 focus-visible:outline-white/60"
+                >
+                  <span className={`${TYPE} block text-white/50`}>
+                    Next piece
+                  </span>
+                  <span className="mt-1.5 block text-sm underline-offset-4 group-hover/next:underline">
+                    {next.title}
+                  </span>
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Its pictures and films, across both columns, one under another —
+            the first just in at the foot of the screen (`.detail-media`). */}
+        {medias.length > 0 && (
+          <div
+            className="detail-item detail-media flex flex-col gap-(--gap)"
+            style={step(5)}
           >
-            <span className={`${TYPE} block text-white/50`}>Next piece</span>
-            <span className="mt-1.5 block text-sm underline-offset-4 group-hover/next:underline">
-              {next.title}
-            </span>
-          </a>
+            {medias.map((media, i) => (
+              <Media
+                key={i}
+                media={media}
+                open={open}
+                label={`${title}, ${i + 1} of ${medias.length}`}
+              />
+            ))}
+          </div>
         )}
       </div>
     </section>
@@ -286,6 +454,10 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
   const pathname = usePathname();
   const lenis = useLenis();
   const shown = useDetail((s) => s.shown);
+
+  // the work up, or the last one, still fading: the one whose pictures are in
+  const [last, setLast] = useState(-1);
+  if (shown >= 0 && shown !== last) setLast(shown);
 
   const urls = useMemo(
     () =>
@@ -390,6 +562,8 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
         await Promise.all(waits);
         if (stale()) return;
 
+        // its panel back to the top, for the next time it opens
+        resetPanelScroll(out);
         paper.work = -1;
         release();
         return;
@@ -401,6 +575,7 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
       await Promise.all(waits);
       if (stale()) return;
 
+      if (out >= 0) resetPanelScroll(out);
       paper.work = want;
       paper.to = 1;
       useDetail.setState({ shown: want });
@@ -484,6 +659,16 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
 
         if (i !== shown) {
           if (el.hasAttribute("data-detail")) {
+            // Scrolled with its panel: home from where it is seen, the
+            // scroll folded into the move it flies back along.
+            const y = releaseName(el);
+            if (y && el.style.transform) {
+              el.style.transition = "none";
+              el.style.transform = `translateY(${-y}px) ${el.style.transform}`;
+              void el.offsetWidth;
+              el.style.transition = "";
+            }
+
             el.removeAttribute("data-detail");
             el.style.transform = "";
             el.inert = false;
@@ -502,9 +687,11 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
           continue;
         }
 
+        // Where it is in its panel at the top: the scroll is added on its
+        // own, every frame (./detailScroll).
         const scale = r.width / w;
         const dx = r.left + r.width / 2 - el.offsetLeft;
-        const dy = r.top + r.height / 2 - el.offsetTop;
+        const dy = r.top + panelScroll(i) + r.height / 2 - el.offsetTop;
 
         if (instant) el.style.transition = "none";
         el.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
@@ -546,10 +733,18 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
     <>
       {/* Under the names, over the canvas: enough black behind the panel to
           read it by, and none over the poster. */}
+      {/* Up with the panel's scroll, and taller than the screen by the
+          poster, so there is black under it all the way (./detailScroll). */}
       <div
+        ref={(el) => {
+          detailScroll.scrim = el;
+          return () => {
+            detailScroll.scrim = null;
+          };
+        }}
         aria-hidden
         data-on={shown >= 0 || undefined}
-        className="detail-frame detail-scrim pointer-events-none fixed inset-0 z-9 h-screen w-full"
+        className="detail-frame detail-scrim pointer-events-none fixed inset-x-0 top-0 z-9 h-[calc(100vh+var(--py)+var(--ph))] w-full"
       />
 
       <div
@@ -578,6 +773,7 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
               index={i}
               item={item}
               open={shown === i}
+              withMedia={last === i}
               next={next}
               slotRef={(el) => {
                 nameSlots.current[i] = el;

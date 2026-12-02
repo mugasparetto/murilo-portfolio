@@ -6,6 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 
 import { smoothstep } from "../scene-core/path";
 import { tunnelResources } from "../scene-core/resources";
+import { detailScroll, tickDetailScroll } from "./detailScroll";
 import { flight } from "./flight";
 import { cover } from "./Posters";
 import { paper, settlePaper } from "./workDetail";
@@ -174,6 +175,10 @@ export default function Paper({
   );
 
   useFrame((state, delta) => {
+    // The open work's panel moves first, so the slot below is read where the
+    // panel is painted in this same frame — see ./detailScroll.
+    tickDetailScroll(state.clock.elapsedTime * 1000);
+
     const live = tunnelResources(radial, count);
     if (!live) return;
 
@@ -249,7 +254,9 @@ export default function Paper({
     const depth =
       (Math.max(restW / slot.w, restH / slot.h) * size.height) / (2 * tanH);
     const ndcX = ((slot.x + slot.w / 2) / size.width) * 2 - 1;
-    const ndcY = 1 - ((slot.y + slot.h / 2) / size.height) * 2;
+    // up with the panel's scroll, as it runs on into the work's pictures
+    const top = slot.y - detailScroll.y;
+    const ndcY = 1 - ((top + slot.h / 2) / size.height) * 2;
     s.t0.set(ndcX * depth * tanH * cam.aspect, ndcY * depth * tanH, -depth);
 
     m.tiltX += (state.pointer.x - m.tiltX) * (1 - Math.exp(-dt / TILT.tc));
