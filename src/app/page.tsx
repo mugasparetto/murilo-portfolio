@@ -5,10 +5,13 @@ import { SliceZone } from "@prismicio/react";
 
 import { createClient } from "@/prismicio";
 import { components } from "@/slices";
+import { WORK_LINKS } from "@/slices/Works/fetchLinks";
 
 export default async function Page() {
   const client = createClient();
-  const page = await client.getSingle("homepage").catch(() => notFound());
+  const page = await client
+    .getSingle("homepage", { fetchLinks: WORK_LINKS })
+    .catch(() => notFound());
 
   return <SliceZone slices={page.data.slices} components={components} />;
 }

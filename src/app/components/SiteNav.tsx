@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { blockInset } from "@/slices/Hero/scene/Name";
+import { useDetail } from "@/slices/Works/scene/workDetail";
 
 /**
  * Targets are placeholders: no slice renders an `id` yet, so these scroll
@@ -20,6 +21,10 @@ export default function SiteNav() {
   // is `max-md:`-scoped, so the desktop bar never reads it.
   const [open, setOpen] = useState(false);
   const navRef = useRef<HTMLElement>(null);
+  // From md, the bar steps back to 80% while a work is open, shrinking onto
+  // its bottom centre, so it covers less of the work's first picture coming
+  // in under it (see src/slices/Works/scene/WorksDetail).
+  const small = useDetail((s) => s.shown >= 0);
 
   useEffect(() => {
     if (!open) return;
@@ -46,7 +51,7 @@ export default function SiteNav() {
       <nav
         ref={navRef}
         aria-label="Primary"
-        className={`pointer-events-none select-none text-center fixed bottom-(--block-inset) md:bottom-6 left-(--block-inset) z-50 flex w-10 flex-col items-start rounded-sm border border-white bg-black transition-[width] duration-300 ease-out max-md:overflow-hidden md:left-1/2 md:w-auto md:-translate-x-1/2 md:flex-row md:items-center md:px-4 md:py-2 ${open ? "max-md:pointer-events-auto max-md:w-40" : ""}`}
+        className={`pointer-events-none select-none text-center fixed bottom-(--block-inset) md:bottom-6 left-(--block-inset) z-50 flex w-10 flex-col items-start rounded-sm border border-white bg-black transition-[width,scale, translate] duration-300 ease-out max-md:overflow-hidden md:left-1/2 md:w-auto md:origin-bottom md:-translate-x-1/2 md:flex-row md:items-center md:px-4 md:py-2 ${open ? "max-md:pointer-events-auto max-md:w-40" : ""} ${small ? "md:scale-70 md:translate-2" : ""}`}
         style={blockInset}
       >
         <button

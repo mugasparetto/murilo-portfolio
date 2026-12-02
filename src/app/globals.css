@@ -352,6 +352,15 @@ body {
   transition-delay: calc(0.8s + var(--i, 0) * 0.07s);
 }
 
+/* An item put in already open — a work's pictures, which mount only with the
+ * work that opens them — comes in from the closed look too. */
+@starting-style {
+  .detail-panel[data-open] .detail-item {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+
 /*
  * Black behind the panel, up to the poster's edge: from below it on a phone,
  * from the right from md.

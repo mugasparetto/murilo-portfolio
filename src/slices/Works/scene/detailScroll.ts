@@ -2,6 +2,7 @@
 
 import type Lenis from "lenis";
 
+import { drawEdge, type EdgeMedia } from "./mediaEdge";
 import { posterTitle } from "./posterDom";
 import { paper, useDetail } from "./workDetail";
 
@@ -26,7 +27,49 @@ import { paper, useDetail } from "./workDetail";
  * scrolls natively and is read the same way, a frame late at worst.
  */
 
-type PanelScroll = { lenis: Lenis; el: HTMLElement };
+/** one of a panel's pictures, and whether its markup was last hidden */
+type Media = EdgeMedia & { hidden: boolean };
+
+type PanelScroll = {
+  lenis: Lenis;
+  el: HTMLElement;
+  /** its pictures, measured — see {@link measureMedias} */
+  medias: Media[];
+};
+
+/** a picture of a panel's, to be measured */
+export function panelMedia(el: HTMLElement): Media {
+  return { el, top: 0, left: 0, w: 0, h: 0, gl: false, hidden: false };
+}
+
+/** where each of panel `p`'s pictures is, unmoved; on any change of size */
+export function measureMedias(p: PanelScroll) {
+  for (const m of p.medias) {
+    // its offsets up to the panel, which take no account of transforms — so
+    // not of its entrance (`.detail-item`)
+    let top = 0;
+    let left = 0;
+    let n: HTMLElement | null = m.el;
+    while (n && n !== p.el) {
+      top += n.offsetTop;
+      left += n.offsetLeft;
+      n = n.offsetParent as HTMLElement | null;
+    }
+    m.top = top;
+    m.left = left;
+    m.w = m.el.offsetWidth;
+    m.h = m.el.offsetHeight;
+  }
+}
+
+/** each picture's markup hidden while ./mediaEdge draws it, and shown if not */
+function hideDrawn(p: PanelScroll) {
+  for (const m of p.medias) {
+    if (m.gl === m.hidden) continue;
+    m.el.style.opacity = m.gl ? "0" : "";
+    m.hidden = m.gl;
+  }
+}
 
 export const detailScroll = {
   /** each work's panel, by index, once mounted */
@@ -63,6 +106,11 @@ export function tickDetailScroll(time: number) {
 
   const y = paper.work >= 0 ? panelScroll(paper.work) : 0;
   detailScroll.y = y;
+
+  // its pictures, drawn where they can be, and their markup told
+  const out = paper.work >= 0 ? panels[paper.work] : null;
+  drawEdge(out?.medias ?? null, y);
+  if (out) hideDrawn(out);
 
   // The name, on its place in the panel. Its flight there is its
   // `transform`, and centring it is its `translate` (`-translate-1/2` in
