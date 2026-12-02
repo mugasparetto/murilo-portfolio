@@ -416,10 +416,16 @@ const POSTER_VERT = /* glsl */ `
 /**
  * A work's image, on its cells of the wall.
  *
- * Drawn after the post chain rather than inside it — see ../scene/Posters — so
- * nothing here is graded: no bloom on a white page, no vignette, no grain. What
- * it does carry is the tunnel's own fade, so a poster goes into the distance
- * with the wall it hangs on, and over black that is a multiply.
+ * Drawn inside the post chain with the rest of the tunnel — see ../scene/Posters
+ * — so it writes linear colour and the composer grades and encodes it. It
+ * carries the tunnel's own fade, so a poster goes into the distance with the
+ * wall it hangs on, and over black that is a multiply.
+ *
+ * `uHover` is the whole of the pointed-at look: the picture goes from black
+ * and white to its own colours, and the border comes up brighter than white
+ * (`uGlow`) with a soft falloff inside it (`uGlowInner`, `uGlowWidth`). Being
+ * over 1, it is past the bloom's threshold, and the bloom turns it into a
+ * glow round the poster.
  *
  * `uCrop` is the image's cover fit, offset then scale, so a picture of any
  * shape fills the poster without being stretched. Until the image arrives the
@@ -428,7 +434,7 @@ const POSTER_VERT = /* glsl */ `
  * The border is measured in screen pixels off the poster's edge, through the
  * derivatives of its uv, so it is the same 2px however near or far the poster
  * is and however steeply it is seen. The same distance antialiases the edge:
- * the canvas has no MSAA and this pass is past SMAA.
+ * the composer has no MSAA, and SMAA alone leaves a curved edge stepped.
  */
 const POSTER_FRAG = /* glsl */ `
   ${FADE_UNIFORMS}
@@ -439,21 +445,39 @@ const POSTER_FRAG = /* glsl */ `
   uniform float uHover;
   uniform float uOpacity;
   uniform float uBorder;
+  uniform float uGlow;
+  uniform float uGlowWidth;
+  uniform float uGlowInner;
   varying vec2 vUv;
 
   void main() {
     ${FADE_FACTOR}
 
     vec3 img = texture2D(uMap, uCrop.xy + vUv * uCrop.zw).rgb;
-    vec3 col = mix(vec3(0.05), img, uReady);
+
+    // black and white until pointed at; Rec. 709 luma, which is right for
+    // linear sRGB primaries
+    float grey = dot(img, vec3(0.2126, 0.7152, 0.0722));
+    img = mix(vec3(grey), img, uHover);
+
+    // the placeholder tile: 0.05 on the screen, which is 0.004 in linear
+    vec3 col = mix(vec3(0.004), img, uReady);
 
     // distance to the nearest edge, in device pixels
     vec2 px = max(fwidth(vUv), vec2(1e-6));
     vec2 d = min(vUv, 1.0 - vUv) / px;
     float edge = min(d.x, d.y);
 
+    // The border, past white: the bloom takes anything over its threshold
+    // and spreads it, so this is what gives a pointed-at poster its glow,
+    // outside the edge as well as in.
     float border = 1.0 - smoothstep(uBorder - 0.5, uBorder + 0.5, edge);
-    col = mix(col, vec3(1.0), border * uHover);
+    col = mix(col, vec3(uGlow), border * uHover);
+
+    // and a soft white falloff just inside it, so the glow reads as light
+    // on the picture and not only round it
+    float inner = exp(-max(edge - uBorder, 0.0) / uGlowWidth);
+    col += vec3(uGlowInner * inner * (1.0 - border) * uHover);
 
     gl_FragColor = vec4(col * fade, clamp(edge, 0.0, 1.0) * uOpacity);
   }
@@ -471,6 +495,10 @@ export function makePosterMaterial() {
       uOpacity: { value: 1 },
       // 2 CSS px, the site's border; ../scene/Posters sets it per device pixel
       uBorder: { value: 2 },
+      // the hover glow — see `GLOW` in ../scene/Posters, which sets these
+      uGlow: { value: 1 },
+      uGlowWidth: { value: 1 },
+      uGlowInner: { value: 0 },
     },
     vertexShader: POSTER_VERT,
     fragmentShader: POSTER_FRAG,

@@ -9,11 +9,7 @@ import {
   SMAA,
 } from "@react-three/postprocessing";
 
-import {
-  onPostBypass,
-  postBypassed,
-  postBypassedOnServer,
-} from "./diagFlags";
+import { onPostBypass, postBypassed, postBypassedOnServer } from "./diagFlags";
 
 export default function PostProcessing() {
   // <Diagnostics />'s bisect toggle. In a production build nothing ever calls
