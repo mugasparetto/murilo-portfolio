@@ -122,36 +122,38 @@ body {
  * Works posters' buttons — see <WorksPosters /> in
  * src/slices/Works/scene/WorksPosters.tsx.
  *
- * Their arrows: the CTA's swap above, along whichever way the arrow
- * points. Each icon pair carries that as `--fly-x` / `--fly-y`. The lead leaves
- * that way and the copy arrives from the opposite side. As with the CTA the
- * transitions live in the hover state, so leaving snaps the pair home rather
- * than flying it back. Hover only where there is a pointer to hover with, so a
- * tap doesn't leave the arrow stuck mid-swap; keyboard focus swaps it too.
+ * Their icons roll as their labels do (`Roll` in that file): the copy sits one
+ * box away, the pair moves together, 300ms ease-out, and rolls back on leave.
+ * The way is per icon, as `--fly-x` / `--fly-y`: the lead leaves that way and
+ * the copy arrives from the opposite side. The boxes are cropped to the ink,
+ * so one box away leaves about the gap the labels' copies have. Hover only
+ * where there is a pointer to hover with, so a tap doesn't leave the icon
+ * stuck mid-roll; keyboard focus rolls it too.
  */
+.fly-lead,
 .fly-copy {
-  translate: calc(var(--fly-x) * -200%) calc(var(--fly-y) * -200%);
+  transition: translate 0.3s ease-out;
+}
+
+.fly-copy {
+  translate: calc(var(--fly-x) * -100%) calc(var(--fly-y) * -100%);
 }
 
 @media (hover: hover) {
   .fly-button:hover .fly-lead {
-    transition: translate 0.2s ease-in-out;
-    translate: calc(var(--fly-x) * 200%) calc(var(--fly-y) * 200%);
+    translate: calc(var(--fly-x) * 100%) calc(var(--fly-y) * 100%);
   }
 
   .fly-button:hover .fly-copy {
-    transition: translate 0.2s ease-in-out 0.1s;
     translate: 0 0;
   }
 }
 
 .fly-button:focus-visible .fly-lead {
-  transition: translate 0.2s ease-in-out;
-  translate: calc(var(--fly-x) * 200%) calc(var(--fly-y) * 200%);
+  translate: calc(var(--fly-x) * 100%) calc(var(--fly-y) * 100%);
 }
 
 .fly-button:focus-visible .fly-copy {
-  transition: translate 0.2s ease-in-out 0.1s;
   translate: 0 0;
 }
 

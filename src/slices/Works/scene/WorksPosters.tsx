@@ -38,7 +38,8 @@ import { workLive, workTitle, workYear, type WorkItem } from "./works";
  *
  * The nav's: the white Contact pill for "view project", an outlined one beside
  * it for "live website" — left out when the work has none. Their labels roll
- * like the nav's links, and their arrows fly through like the hero CTA's.
+ * like the nav's links, and their icons (an eye, an arrow) fly through like
+ * the hero CTA's.
  * They sit side by side under the name and fade with it: only there to be
  * clicked, or tabbed to, while their work is up (`data-on`, `data-shown`).
  * The pointer or the keyboard's focus on them lights their poster's border.
@@ -56,19 +57,24 @@ const LAYER =
 const BUTTON =
   "fly-button group/button inline-flex items-center justify-between gap-4 rounded-xs border border-white px-4 py-2.5 text-xs leading-none tracking-[0.15em] whitespace-nowrap uppercase outline-white focus-visible:outline-2 focus-visible:outline-offset-2 md:text-sm md:tracking-[0.2em]";
 
-/** the arrows are drawn square-ended, like the nav's hamburger bars */
-function ArrowRight({ className }: { className?: string }) {
+/**
+ * The icons are drawn square-ended, like the nav's hamburger bars, and their
+ * view boxes are cropped close to the ink so a roll of one box (see `Fly`)
+ * leaves a gap like the labels'. The eye's stroke is thinner in its units
+ * because it is drawn bigger; on screen it lands near the arrow's weight.
+ */
+function Eye({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox="0 2 24 20"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2.25}
+      strokeWidth={1.75}
       strokeLinecap="square"
       className={className}
     >
-      <path d="M4 12H19" />
-      <path d="M13 6L19 12L13 18" />
+      <path d="M3 12C5.5 7.5 8.5 5.5 12 5.5S18.5 7.5 21 12C18.5 16.5 15.5 18.5 12 18.5S5.5 16.5 3 12Z" />
+      <circle cx="12" cy="12" r="2.75" />
     </svg>
   );
 }
@@ -76,7 +82,7 @@ function ArrowRight({ className }: { className?: string }) {
 function ArrowUpRight({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox="3 3 18 18"
       fill="none"
       stroke="currentColor"
       strokeWidth={2.25}
@@ -90,21 +96,24 @@ function ArrowUpRight({ className }: { className?: string }) {
 }
 
 /**
- * An arrow and its copy, stacked, so a hover can send one out and bring the
- * other in behind it. `dir` is the way it goes, in screen axes. See `fly-*` in
- * globals.css.
+ * An icon and its copy, stacked, so a hover can roll one out and the other in
+ * behind it, like `Roll` does the label. `dir` is the way it goes, in screen
+ * axes. See `fly-*` in globals.css. `size` is the box it rolls in, and so the
+ * distance between the two copies.
  */
 function Fly({
   dir,
   icon: Icon,
+  size,
 }: {
   dir: [number, number];
   icon: (props: { className?: string }) => ReactNode;
+  size: string;
 }) {
   return (
     <span
       aria-hidden
-      className="grid size-[1.1em] overflow-hidden *:col-start-1 *:row-start-1"
+      className={`grid ${size} overflow-hidden *:col-start-1 *:row-start-1`}
       style={{ "--fly-x": dir[0], "--fly-y": dir[1] } as CSSProperties}
     >
       <Icon className="fly-lead size-full" />
@@ -161,7 +170,8 @@ function PosterActions({ index, item }: { index: number; item: WorkItem }) {
         className={`${BUTTON} bg-white text-black`}
       >
         <Roll>View project</Roll>
-        <Fly dir={[1, 0]} icon={ArrowRight} />
+        {/* top to bottom, like its label's roll */}
+        <Fly dir={[0, 1]} icon={Eye} size="h-[1.08em] w-[1.3em]" />
       </PrismicNextLink>
 
       {live && (
@@ -173,7 +183,7 @@ function PosterActions({ index, item }: { index: number; item: WorkItem }) {
           className={`${BUTTON} bg-black text-white`}
         >
           <Roll>Live website</Roll>
-          <Fly dir={[1, -1]} icon={ArrowUpRight} />
+          <Fly dir={[1, -1]} icon={ArrowUpRight} size="size-[0.9em]" />
         </a>
       )}
     </div>
