@@ -106,3 +106,78 @@ export function workFacts(item: WorkItem) {
     return label && value ? [{ label, value }] : [];
   });
 }
+
+/** one of a work's pictures or films, under its panel */
+export type WorkMedia = {
+  kind: "image" | "video";
+  url: string;
+  /** for an image on Prismic's CDN, the widths it can be asked for at */
+  srcSet: string | null;
+  /** its size as uploaded, when Prismic knows it, so it holds its place */
+  width: number | null;
+  height: number | null;
+};
+
+const VIDEO = /\.(mp4|webm|mov|m4v|ogv)$/i;
+
+/** what an image can be asked for at, from a phone to a wide screen at 2x */
+const MEDIA_WIDTHS = [640, 960, 1280, 1920, 2560, 3200];
+
+/** an image on Prismic's CDN, at a width, never scaled up past the original */
+function imageAt(url: string, w: number) {
+  const u = new URL(url);
+  u.searchParams.set("auto", "format,compress");
+  u.searchParams.set("fit", "max");
+  u.searchParams.set("w", String(w));
+  return u.toString();
+}
+
+/**
+ * Its pictures and films, in the order they were added, skipping empty rows
+ * and anything that is neither — a PDF, say. A film is told by its name, as
+ * Prismic files anything that isn't an image under one kind.
+ *
+ * `medias` has to be among the fields the slice's link fetches
+ * (../model.json), or it never arrives.
+ */
+export function workMedias(item: WorkItem): WorkMedia[] {
+  return (workData(item)?.medias ?? []).flatMap(({ media }) => {
+    if (!isFilled.linkToMedia(media)) return [];
+
+    const width = Number(media.width) || null;
+    const height = Number(media.height) || null;
+
+    if (media.kind === "image") {
+      const prismic = new URL(media.url).hostname.endsWith("prismic.io");
+      const widths = MEDIA_WIDTHS.filter((w) => !width || w < width);
+
+      return [
+        {
+          kind: "image" as const,
+          url: prismic ? imageAt(media.url, 1920) : media.url,
+          srcSet: prismic
+            ? [
+                ...widths.map((w) => `${imageAt(media.url, w)} ${w}w`),
+                ...(width ? [`${imageAt(media.url, width)} ${width}w`] : []),
+              ].join(", ")
+            : null,
+          width,
+          height,
+        },
+      ];
+    }
+
+    const path = new URL(media.url).pathname;
+    return VIDEO.test(media.name) || VIDEO.test(path)
+      ? [
+          {
+            kind: "video" as const,
+            url: media.url,
+            srcSet: null,
+            width,
+            height,
+          },
+        ]
+      : [];
+  });
+}

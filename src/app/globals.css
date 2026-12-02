@@ -261,6 +261,11 @@ body {
  * `--top` and `--bottom` and as big as fits there. On a phone the poster is
  * on top and the panel under it.
  *
+ * Under them all, the work's pictures, as wide as the two columns: from md,
+ * far enough down that `--peek` of the first shows at the foot of the screen
+ * (if the panel is no taller than the poster), and at least `4rem` under
+ * them. On a phone the panel is long enough to say it scrolls by itself.
+ *
  * In container units of the layer (`.detail-layer`), which is the canvas's
  * box, so ./Paper's measurements of the slot are in the units it draws in.
  * Elsewhere (the scrim) they fall back to the viewport's, which is near
@@ -283,6 +288,7 @@ body {
     --top: 12cqh;
     --bottom: 16cqh;
     --detail-cap: clamp(2.25rem, 6.5cqh, 4rem);
+    --peek: 10cqh;
     --pw: min(
       100cqw - 2 * var(--edge) - var(--gap) - var(--panel),
       (100cqh - var(--top) - var(--bottom)) * 4 / 3
@@ -307,6 +313,21 @@ body {
 .detail-panel {
   visibility: hidden;
   transition: visibility 0s linear 0.35s;
+  scrollbar-width: none;
+}
+
+.detail-panel::-webkit-scrollbar {
+  display: none;
+}
+
+.detail-media {
+  margin-top: 2.5rem;
+}
+
+@media (min-width: 48rem) {
+  .detail-media {
+    margin-top: max(4rem, 100cqh - var(--py) - var(--ph) - var(--peek));
+  }
 }
 
 .detail-panel[data-open] {

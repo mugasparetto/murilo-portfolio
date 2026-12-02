@@ -94,6 +94,24 @@
             }
           }
         }
+      },
+      "medias": {
+        "type": "Group",
+        "config": {
+          "label": "Medias",
+          "repeat": true,
+          "fields": {
+            "media": {
+              "type": "Link",
+              "config": {
+                "label": "Media",
+                "placeholder": "",
+                "select": "media",
+                "allowText": true
+              }
+            }
+          }
+        }
       }
     }
   }

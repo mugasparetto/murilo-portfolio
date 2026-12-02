@@ -39,6 +39,10 @@
                         {
                           "id": "facts",
                           "fields": ["label", "value"]
+                        },
+                        {
+                          "id": "medias",
+                          "fields": ["media"]
                         }
                       ]
                     }

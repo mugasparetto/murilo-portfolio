@@ -135,6 +135,46 @@ export type HomepageDocument<Lang extends string = string> =
   >;
 
 /**
+ * Item in *Work → Facts*
+ */
+export interface WorkDocumentDataFactsItem {
+  /**
+   * Label field in *Work → Facts*
+   *
+   * - **Field Type**: Text
+   * - **Placeholder**: Medium
+   * - **API ID Path**: work.facts[].label
+   * - **Documentation**: https://prismic.io/docs/fields/text
+   */
+  label: prismic.KeyTextField;
+
+  /**
+   * Value field in *Work → Facts*
+   *
+   * - **Field Type**: Text
+   * - **Placeholder**: Real-time GLSL, 6 projectors
+   * - **API ID Path**: work.facts[].value
+   * - **Documentation**: https://prismic.io/docs/fields/text
+   */
+  value: prismic.KeyTextField;
+}
+
+/**
+ * Item in *Work → Medias*
+ */
+export interface WorkDocumentDataMediasItem {
+  /**
+   * Media field in *Work → Medias*
+   *
+   * - **Field Type**: Link to Media
+   * - **Placeholder**: *None*
+   * - **API ID Path**: work.medias[].media
+   * - **Documentation**: https://prismic.io/docs/fields/link-to-media
+   */
+  media: prismic.LinkToMediaField<prismic.FieldState, never>;
+}
+
+/**
  * Content for Work documents
  */
 interface WorkDocumentData {
@@ -242,31 +282,17 @@ interface WorkDocumentData {
    * - **Documentation**: https://prismic.io/docs/fields/repeatable-group
    */
   facts: prismic.GroupField<Simplify<WorkDocumentDataFactsItem>>;
-}
-
-/**
- * Item in *Work → Facts*
- */
-export interface WorkDocumentDataFactsItem {
-  /**
-   * Label field in *Work → Facts*
-   *
-   * - **Field Type**: Text
-   * - **Placeholder**: Medium
-   * - **API ID Path**: work.facts[].label
-   * - **Documentation**: https://prismic.io/docs/fields/text
-   */
-  label: prismic.KeyTextField;
 
   /**
-   * Value field in *Work → Facts*
+   * Medias field in *Work*
    *
-   * - **Field Type**: Text
-   * - **Placeholder**: Real-time GLSL, 6 projectors
-   * - **API ID Path**: work.facts[].value
-   * - **Documentation**: https://prismic.io/docs/fields/text
+   * - **Field Type**: Group
+   * - **Placeholder**: *None*
+   * - **API ID Path**: work.medias[]
+   * - **Tab**: Main
+   * - **Documentation**: https://prismic.io/docs/fields/repeatable-group
    */
-  value: prismic.KeyTextField;
+  medias: prismic.GroupField<Simplify<WorkDocumentDataMediasItem>>;
 }
 
 /**
@@ -578,6 +604,7 @@ declare module "@prismicio/client" {
       WorkDocument,
       WorkDocumentData,
       WorkDocumentDataFactsItem,
+      WorkDocumentDataMediasItem,
       AllDocumentTypes,
       AboutSlice,
       AboutSliceDefaultPrimaryNumbersItem,
