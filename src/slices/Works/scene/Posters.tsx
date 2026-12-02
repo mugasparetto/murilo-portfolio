@@ -133,7 +133,7 @@ function loadTexture(url: string, anisotropy: number) {
 }
 
 /** `out` set to the crop that fills a poster of `aspect` with the image */
-function cover(
+export function cover(
   image: { width: number; height: number },
   aspect: number,
   out: THREE.Vector4,

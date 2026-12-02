@@ -144,7 +144,10 @@ function Panel({
       aria-labelledby={id}
       // its own scroll on a phone, where it can run longer than its box
       data-lenis-prevent
-      className="detail-panel absolute inset-x-[6vw] top-[45vh] bottom-[calc(var(--block-inset)+3.5rem)] overflow-y-auto overscroll-contain data-open:pointer-events-auto md:inset-x-auto md:top-1/2 md:right-(--edge) md:bottom-auto md:w-(--panel) md:-translate-y-1/2 md:overflow-visible"
+      // Under the poster on a phone; from md beside it, as tall as it is at
+      // least, its last row (the live site and the next piece) on the
+      // poster's bottom edge. See `.detail-frame` in globals.css.
+      className="detail-panel absolute right-(--px) bottom-[calc(var(--block-inset)+3.5rem)] left-(--px) top-[calc(var(--py)+var(--ph)+var(--gap))] overflow-y-auto overscroll-contain data-open:pointer-events-auto md:top-(--py) md:bottom-auto md:left-auto md:flex md:min-h-(--ph) md:w-(--panel) md:flex-col md:overflow-visible"
     >
       <div
         className="detail-item flex items-center justify-between gap-4"
@@ -243,7 +246,7 @@ function Panel({
       )}
 
       <div
-        className="detail-item mt-7 flex items-end justify-between gap-6 md:mt-8"
+        className="detail-item mt-7 flex items-end justify-between gap-6 md:mt-auto md:pt-8"
         style={step(4)}
       >
         {live ? (
@@ -546,19 +549,19 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
       <div
         aria-hidden
         data-on={shown >= 0 || undefined}
-        className="detail-scrim pointer-events-none fixed inset-0 z-9 h-screen w-full"
+        className="detail-frame detail-scrim pointer-events-none fixed inset-0 z-9 h-screen w-full"
       />
 
       <div
         ref={layerRef}
         style={blockInset}
-        className="pointer-events-none fixed inset-0 z-11 h-screen w-full overflow-hidden [--detail-cap:2.5rem] [--edge:6vw] [--panel:88vw] md:[--detail-cap:clamp(2.25rem,6.5vh,4rem)] md:[--edge:6vw] md:[--panel:min(30rem,32vw)]"
+        className="detail-frame detail-layer pointer-events-none fixed inset-0 z-11 h-screen w-full overflow-hidden"
       >
-        {/* where the poster settles — see ./Paper */}
+        {/* where the poster settles, 4:3 — see ./Paper */}
         <div
           ref={slotRef}
           aria-hidden
-          className="absolute inset-x-(--edge) top-[7vh] h-[34vh] md:top-[11vh] md:right-[calc(var(--edge)+var(--panel)+4vw)] md:bottom-[15vh] md:h-auto"
+          className="absolute top-(--py) left-(--px) h-(--ph) w-(--pw)"
         />
 
         {works.map((item, i) => {
