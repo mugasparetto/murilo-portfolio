@@ -131,18 +131,22 @@ export default function WorksHud({ titles }: { titles: string[] }) {
     //
     // Inert while hidden, so the tick buttons are neither clickable nor
     // focusable while there is nothing to see.
+    //
+    // Not shown at all below xl.
     <div
       ref={publishHudStage}
       inert={!on}
       style={blockInset}
-      className={`pointer-events-none fixed inset-0 z-20 transition-opacity duration-500 select-none [--hud-rise:40%] motion-reduce:[--hud-rise:0%] ${on ? "opacity-100" : "opacity-0"}`}
+      className={`pointer-events-none fixed inset-0 z-20 transition-opacity max-xl:hidden duration-500 select-none [--hud-rise:40%] motion-reduce:[--hud-rise:0%] ${on ? "opacity-100" : "opacity-0"}`}
     >
       {/* The corner row. Right, bottom and height are <ScrollCue />'s, which
           are <SiteNav />'s: 40px at the inset below md, the 50px pill 24px up
           from md. */}
       <div className="absolute right-(--block-inset) bottom-(--block-inset) flex h-10 items-center gap-3 md:right-(--block-inset-md) md:bottom-6 md:h-12.5 md:gap-4">
-        {/* the section's heading in the DOM — the wall title is canvas */}
-        <h2
+        {/* the section's name — decoration: its heading for assistive tech is
+            the sr-only one in ../index */}
+        <div
+          aria-hidden
           className={`${TYPE} text-white/80`}
           style={{
             opacity: wordIn,
@@ -150,7 +154,7 @@ export default function WorksHud({ titles }: { titles: string[] }) {
           }}
         >
           {HUD_WORD}
-        </h2>
+        </div>
 
         {/* the rail: the row's time on screen, with the cards evenly spaced
             along it, a tick where each one is reached, and the pool's tick
