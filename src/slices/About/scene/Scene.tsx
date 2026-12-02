@@ -513,6 +513,12 @@ const exitLift = ABOUT_EXIT_LIFT;
 const LG_FACE_SCALE = 0.8;
 
 /**
+ * How far above its authored spot the face sits from `lg` up, in world units.
+ * Below `lg` the #head-target box places it instead, so this doesn't apply.
+ */
+const FACE_LIFT = 25;
+
+/**
  * How big the face is below `lg`, as a share of the authored face, scaled
  * about FACE_HOME (at 1 it covers ~88% of the viewport height). Only its size:
  * where it sits on the page comes from the #head-target box in
@@ -898,7 +904,7 @@ export default function Scene() {
       group.scale.setScalar(scale);
       group.position.set(
         (1 - scale) * FACE_HOME.x,
-        (1 - scale) * FACE_HOME.y + scale * float,
+        (1 - scale) * FACE_HOME.y + scale * float + FACE_LIFT,
         (1 - scale) * FACE_HOME.z,
       );
       group.visible = true;
@@ -1068,7 +1074,6 @@ export default function Scene() {
           onDisturbed={handleDisturbed}
           onReset={handleReset}
           still={coarsePointer || !up.lg}
-          stage={root}
         />
       </Suspense>
     </group>
