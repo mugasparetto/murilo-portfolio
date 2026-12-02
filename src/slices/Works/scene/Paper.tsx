@@ -7,6 +7,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { smoothstep } from "../scene-core/path";
 import { tunnelResources } from "../scene-core/resources";
 import { flight } from "./flight";
+import { cover } from "./Posters";
 import { paper, settlePaper } from "./workDetail";
 
 /**
@@ -30,6 +31,11 @@ import { paper, settlePaper } from "./workDetail";
  * a picture scaled up. On a phone, where the slot is narrow, that is further
  * down the tunnel; it is drawn over the tunnel either way.
  *
+ * On the wall a poster is whatever shape its cells make, which changes with
+ * how many works the tunnel holds; in the slot it is always {@link ASPECT}.
+ * It changes shape on the way, keeping its area, and its picture is cropped
+ * to whatever shape it is at.
+ *
  * Laid out in view space, so the camera can sway under it and it holds its
  * place on the screen. It tilts a touch towards the pointer.
  *
@@ -37,24 +43,37 @@ import { paper, settlePaper } from "./workDetail";
  * before the composer draws (1).
  */
 
-/** how long the poster takes to come off and settle, and to go back, in s */
-const OPEN_S = 1.5;
-const CLOSE_S = 1.0;
+/**
+ * The sheet's shape once settled, width over height, whatever the poster's
+ * on the wall. The slot in ./WorksDetail (`.detail-frame` in globals.css) is
+ * drawn to the same shape.
+ */
+const ASPECT = 4 / 3;
 
-/** the share of the way at which the whole sheet is off the wall */
-const PEEL = 0.34;
+/** how long the poster takes to come off and settle, and to go back, in s */
+const OPEN_S = 0.95;
+const CLOSE_S = 0.85;
 
 /**
- * How far it comes off the wall, square to it, before it flies — as a share of
- * its longer side, over the first `POP` of the way. Without it the first part
- * of a peel is a slide along the wall, which reads as nothing at the angle a
- * side wall is seen at.
+ * The share of the way at which the whole sheet is off the wall. The flight
+ * has started long before: the pulled corner leads the sheet away while the
+ * far one is still letting go, so coming off and flying are one movement.
  */
-const LIFT = 0.16;
-const POP = 0.3;
+const PEEL = 0.9;
 
-/** the share of the way at which the sheet starts to fly */
-const FLY_FROM = 0.1;
+/**
+ * How far the sheet's path bulges out square to the wall, as a share of the
+ * whole way it travels: it leaves the wall face first and curves round towards
+ * where it is going, rather than sliding along the wall — which reads as
+ * nothing at the angle a side wall is seen at.
+ */
+const LIFT = 0.4;
+
+/**
+ * How much of the flight's ease leans towards leaving at once: 0 is a plain
+ * smoothstep, which sits still at the start; 1 sets off at full speed.
+ */
+const LAUNCH = 0.9;
 
 /**
  * How it sits once settled: turned a little, its left edge nearer than its
@@ -86,9 +105,12 @@ const SHADE = 0.8;
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
-/** ease in and out, steeper than a smoothstep */
-const easeInOut = (x: number) =>
-  x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2;
+/**
+ * The flight's ease: moving from the first frame, and a long settle into the
+ * slot — a smoothstep leaned towards an ease-out by {@link LAUNCH}.
+ */
+const flightEase = (x: number) =>
+  smoothstep(x) * (1 - LAUNCH) + (1 - (1 - x) ** 3) * LAUNCH;
 
 export default function Paper({
   radial,
@@ -196,8 +218,11 @@ export default function Paper({
     const view = cam.matrixWorldInverse;
     const W = patch.width;
     const H = patch.height;
-    const longest = Math.max(W, H);
     const t = paper.t;
+
+    // its size settled: ASPECT, and as much paper as it had on the wall
+    const restW = Math.sqrt(W * H * ASPECT);
+    const restH = restW / ASPECT;
 
     // ── Where it starts: the poster's own frame, in view space ───────────
     const s = scratch;
@@ -221,7 +246,8 @@ export default function Paper({
             h: size.height * 0.7,
           };
     const tanH = Math.tan((cam.fov * Math.PI) / 360);
-    const depth = (Math.max(W / slot.w, H / slot.h) * size.height) / (2 * tanH);
+    const depth =
+      (Math.max(restW / slot.w, restH / slot.h) * size.height) / (2 * tanH);
     const ndcX = ((slot.x + slot.w / 2) / size.width) * 2 - 1;
     const ndcY = 1 - ((slot.y + slot.h / 2) / size.height) * 2;
     s.t0.set(ndcX * depth * tanH * cam.aspect, ndcY * depth * tanH, -depth);
@@ -262,9 +288,13 @@ export default function Paper({
     }
 
     // ── On the way ──────────────────────────────────────────────────────
-    const fly = easeInOut(clamp01((t - FLY_FROM) / (1 - FLY_FROM)));
+    const fly = flightEase(clamp01(t));
     const swing = Math.sin(Math.PI * fly);
-    const pop = smoothstep(t / POP);
+
+    // its shape on the way, from the wall's to the slot's
+    const w = W + (restW - W) * fly;
+    const h = H + (restH - H) * fly;
+    const longest = Math.max(w, h);
 
     s.q.copy(s.qs).slerp(s.qt, fly);
     // It turns on the way, leading with its pulled corner.
@@ -272,19 +302,30 @@ export default function Paper({
     s.q.multiply(s.qSpin.setFromEuler(s.e));
 
     const u = mat.uniforms;
-    // off the wall, square to it, then away
-    s.corner.copy(s.s0).addScaledVector(s.sn, LIFT * longest * pop);
-    u.uO.value.lerpVectors(s.corner, s.t0, fly);
+    // One curve: off the wall square to it, bending round into the slot — a
+    // quadratic Bézier whose middle point stands out from the poster.
+    s.corner.copy(s.s0).addScaledVector(s.sn, LIFT * s.s0.distanceTo(s.t0));
+    const a = (1 - fly) * (1 - fly);
+    const b = 2 * (1 - fly) * fly;
+    const c = fly * fly;
+    u.uO.value
+      .copy(s.s0)
+      .multiplyScalar(a)
+      .addScaledVector(s.corner, b)
+      .addScaledVector(s.t0, c);
     u.uX.value.set(1, 0, 0).applyQuaternion(s.q);
     u.uY.value.set(0, 1, 0).applyQuaternion(s.q);
     u.uN.value.set(0, 0, 1).applyQuaternion(s.q);
 
     u.uPeel.value = clamp01(t / PEEL);
-    u.uSize.value.set(W, H);
-    u.uGrab.value.set(m.gx * W, m.gy * H).normalize();
+    u.uSize.value.set(w, h);
+    u.uGrab.value.set(m.gx * w, m.gy * h).normalize();
     // the curl comes in fast with the peel, and lets go over the flight
     u.uBend.value =
-      BEND * longest * smoothstep(t / 0.22) * (1 - smoothstep((t - 0.3) / 0.6));
+      BEND *
+      longest *
+      smoothstep(t / 0.15) *
+      (1 - smoothstep((t - 0.2) / 0.65));
     u.uDrag.value = DRAG * longest * swing;
     u.uFlutter.value = FLUTTER * longest * smoothstep((t - 0.75) / 0.25);
     u.uTime.value = state.clock.elapsedTime;
@@ -294,7 +335,13 @@ export default function Paper({
     const hover = wall.uHover.value as number;
 
     u.uMap.value = wall.uMap.value;
-    u.uCrop.value.copy(wall.uCrop.value);
+    // the picture cropped to the shape it is now — the wall's own crop, until
+    // the image is in
+    const img = (wall.uMap.value as THREE.Texture | null)?.image as
+      | { width: number; height: number }
+      | undefined;
+    if (img?.width) cover(img, w / h, u.uCrop.value);
+    else u.uCrop.value.copy(wall.uCrop.value);
     u.uReady.value = wall.uReady.value;
     u.uOpacity.value = wall.uOpacity.value;
     u.uBorder.value = wall.uBorder.value;

@@ -254,6 +254,56 @@ body {
   transition-delay: 0s;
 }
 
+/*
+ * Where an open work's poster and panel go: one 4:3 box for the poster (its
+ * width `--pw`, height `--ph`, top-left `--px` `--py`), and the panel beside it
+ * from md — a row of poster, `--gap`, panel, centred in the screen between
+ * `--top` and `--bottom` and as big as fits there. On a phone the poster is
+ * on top and the panel under it.
+ *
+ * In container units of the layer (`.detail-layer`), which is the canvas's
+ * box, so ./Paper's measurements of the slot are in the units it draws in.
+ * Elsewhere (the scrim) they fall back to the viewport's, which is near
+ * enough for a gradient.
+ */
+.detail-frame {
+  --edge: 6cqw;
+  --gap: 1.5rem;
+  --detail-cap: 2.5rem;
+  --pw: min(100cqw - 2 * var(--edge), 36cqh * 4 / 3);
+  --ph: calc(var(--pw) * 3 / 4);
+  --px: calc((100cqw - var(--pw)) / 2);
+  --py: 7cqh;
+}
+
+@media (min-width: 48rem) {
+  .detail-frame {
+    --gap: 3cqw;
+    --panel: clamp(20rem, 32.5cqw, 42rem);
+    --top: 12cqh;
+    --bottom: 16cqh;
+    --detail-cap: clamp(2.25rem, 6.5cqh, 4rem);
+    --pw: min(
+      100cqw - 2 * var(--edge) - var(--gap) - var(--panel),
+      (100cqh - var(--top) - var(--bottom)) * 4 / 3
+    );
+    --px: calc((100cqw - var(--pw) - var(--gap) - var(--panel)) / 2);
+    --py: calc(
+      var(--top) + (100cqh - var(--top) - var(--bottom) - var(--ph)) / 2
+    );
+  }
+}
+
+@media (min-width: 64rem) {
+  .detail-frame {
+    --edge: 8.5cqw;
+  }
+}
+
+.detail-layer {
+  container-type: size;
+}
+
 .detail-panel {
   visibility: hidden;
   transition: visibility 0s linear 0.35s;
@@ -281,15 +331,18 @@ body {
   transition-delay: calc(0.8s + var(--i, 0) * 0.07s);
 }
 
-/* black behind the panel: from the bottom on a phone, the right from md */
+/*
+ * Black behind the panel, up to the poster's edge: from below it on a phone,
+ * from the right from md.
+ */
 .detail-scrim {
   opacity: 0;
   transition: opacity 0.5s ease-out;
   background: linear-gradient(
-    to top,
-    rgb(0 0 0 / 0.92) 0%,
-    rgb(0 0 0 / 0.8) 48%,
-    rgb(0 0 0 / 0) 62%
+    to bottom,
+    rgb(0 0 0 / 0) calc(var(--py) + var(--ph)),
+    rgb(0 0 0 / 0.8) calc(var(--py) + var(--ph) + var(--gap) + 4rem),
+    rgb(0 0 0 / 0.92) 100%
   );
 }
 
@@ -298,8 +351,8 @@ body {
     background: linear-gradient(
       to left,
       rgb(0 0 0 / 0.88) 0%,
-      rgb(0 0 0 / 0.72) 30%,
-      rgb(0 0 0 / 0) 44%
+      rgb(0 0 0 / 0.72) calc(var(--px) + var(--panel)),
+      rgb(0 0 0 / 0) calc(var(--px) + var(--panel) + var(--gap))
     );
   }
 }
