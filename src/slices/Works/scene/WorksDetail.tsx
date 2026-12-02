@@ -17,7 +17,9 @@ import { blockInset } from "@/slices/Hero/scene/Name";
 
 import {
   detailScroll,
+  measureMedias,
   panelScroll,
+  panelMedia,
   releaseName,
   resetPanelScroll,
 } from "./detailScroll";
@@ -56,6 +58,7 @@ import {
   type WorkMedia,
 } from "./works";
 import { flyToWorks } from "./worksScroll";
+import { releaseEdge, setEdgeCanvas } from "./mediaEdge";
 
 /**
  * A work, open in the tunnel.
@@ -118,20 +121,38 @@ const frames = (n: number) =>
     requestAnimationFrame(step);
   });
 
+/** the pictures' canvas, handed over once — not on every render, which would
+ * make its renderer again */
+const edgeCanvasRef = (el: HTMLCanvasElement | null) => {
+  setEdgeCanvas(el);
+  return () => setEdgeCanvas(null);
+};
+
+/** Prismic's image and file CDNs, which both answer with CORS */
+const PRISMIC_HOST = /(^|\.)prismic\.io$|^prismic-io\.s3\.amazonaws\.com$/;
+
 /**
- * One of a work's pictures or films, as wide as the panel's two columns.
+ * One of a work's pictures or films, centred under the panel's two columns at
+ * nine tenths of their width from md (a phone keeps all of it).
  *
  * A film plays, muted and looped, only while its work is open and it is on
  * the screen, and loads nothing until then.
+ *
+ * Near the screen's edges it is pulled out towards them, from the frame loop
+ * through `mediaRef` — see ./detailScroll and ./mediaEdge. That draws it in
+ * WebGL, so a file from Prismic is asked for with CORS (its CDNs allow it);
+ * one from elsewhere is left as it is.
  */
 function Media({
   media,
   open,
   label,
+  mediaRef,
 }: {
   media: WorkMedia;
   open: boolean;
   label: string;
+  mediaRef: (el: HTMLElement | null) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -155,6 +176,10 @@ function Media({
     };
   }, [open]);
 
+  const cors = PRISMIC_HOST.test(new URL(media.url).hostname)
+    ? ({ crossOrigin: "anonymous" } as const)
+    : {};
+
   const sized =
     media.width && media.height
       ? { width: media.width, height: media.height }
@@ -162,7 +187,11 @@ function Media({
 
   return media.kind === "video" ? (
     <video
-      ref={videoRef}
+      ref={(el) => {
+        videoRef.current = el;
+        mediaRef(el);
+      }}
+      {...cors}
       src={media.url}
       aria-label={label}
       muted
@@ -175,10 +204,12 @@ function Media({
   ) : (
     // eslint-disable-next-line @next/next/no-img-element -- Prismic's CDN sizes it
     <img
+      {...cors}
       src={media.url}
       srcSet={media.srcSet ?? undefined}
-      sizes="(min-width: 64rem) 83vw, (min-width: 48rem) 88vw, 88vw"
+      sizes="(min-width: 64rem) 75vw, (min-width: 48rem) 79vw, 88vw"
       alt={label}
+      ref={mediaRef}
       loading="lazy"
       decoding="async"
       {...sized}
@@ -230,7 +261,7 @@ function Panel({
       syncTouch: true,
     });
     lenis.stop();
-    detailScroll.panels[index] = { lenis, el };
+    detailScroll.panels[index] = { lenis, el, medias: [] };
 
     return () => {
       lenis.destroy();
@@ -258,6 +289,34 @@ function Panel({
     .join(" · ");
 
   const medias = withMedia ? workMedias(item) : [];
+  const mediaEls = useRef<(HTMLElement | null)[]>([]);
+
+  // its pictures handed to the frame loop to be drawn, measured again on any
+  // change of size — see ./detailScroll
+  useEffect(() => {
+    const p = detailScroll.panels[index];
+    const el = scrollerRef.current;
+    const body = bodyRef.current;
+    if (!p || !el || !body) return;
+
+    p.medias = mediaEls.current
+      .slice(0, medias.length)
+      .filter((m): m is HTMLElement => m != null)
+      .map(panelMedia);
+    if (!p.medias.length) return;
+
+    const ro = new ResizeObserver(() => measureMedias(p));
+    ro.observe(el);
+    ro.observe(body);
+    return () => {
+      ro.disconnect();
+      for (const r of p.medias) {
+        r.el.style.opacity = "";
+        releaseEdge(r.el);
+      }
+      p.medias = [];
+    };
+  }, [index, medias.length]);
 
   const id = `work-detail-${index}`;
   const step = (i: number) => ({ "--i": i }) as CSSProperties;
@@ -274,7 +333,7 @@ function Panel({
     >
       <div
         ref={bodyRef}
-        className="px-(--px) pt-(--py) pb-[calc(var(--block-inset)+3.5rem)] md:pb-(--py)"
+        className="px-(--px) pt-(--py) pb-[calc(var(--block-inset)+3.5rem)] md:pb-24"
       >
         {/* The poster, then the panel: under it on a phone, beside it from md
             and as tall as it at least, its rows centred on it. See
@@ -427,11 +486,11 @@ function Panel({
           </div>
         </div>
 
-        {/* Its pictures and films, across both columns, one under another —
+        {/* Its pictures and films, under both columns, one under another —
             the first just in at the foot of the screen (`.detail-media`). */}
         {medias.length > 0 && (
           <div
-            className="detail-item detail-media flex flex-col gap-(--gap)"
+            className="detail-item detail-media mx-auto flex flex-col gap-4 md:w-9/10 md:gap-8"
             style={step(5)}
           >
             {medias.map((media, i) => (
@@ -440,6 +499,9 @@ function Panel({
                 media={media}
                 open={open}
                 label={`${title}, ${i + 1} of ${medias.length}`}
+                mediaRef={(el) => {
+                  mediaEls.current[i] = el;
+                }}
               />
             ))}
           </div>
@@ -752,6 +814,14 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
         style={blockInset}
         className="detail-frame detail-layer pointer-events-none fixed inset-0 z-11 h-screen w-full overflow-hidden"
       >
+        {/* where the open work's pictures are drawn, over the scrim and under
+            the panel's words — see ./mediaEdge */}
+        <canvas
+          ref={edgeCanvasRef}
+          aria-hidden
+          className="invisible absolute inset-0 size-full"
+        />
+
         {/* where the poster settles, 4:3 — see ./Paper */}
         <div
           ref={slotRef}

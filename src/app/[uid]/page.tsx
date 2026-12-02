@@ -6,6 +6,7 @@ import { SliceZone } from "@prismicio/react";
 
 import { createClient } from "@/prismicio";
 import { components } from "@/slices";
+import { WORK_LINKS } from "@/slices/Works/fetchLinks";
 
 type Params = { uid: string };
 
@@ -27,7 +28,9 @@ export default async function Page({ params }: { params: Promise<Params> }) {
 
   // an address that names no work is a 404, like any other
   await client.getByUID("work", uid).catch(() => notFound());
-  const home = await client.getSingle("homepage").catch(() => notFound());
+  const home = await client
+    .getSingle("homepage", { fetchLinks: WORK_LINKS })
+    .catch(() => notFound());
 
   return <SliceZone slices={home.data.slices} components={components} />;
 }
