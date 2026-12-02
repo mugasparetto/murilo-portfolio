@@ -8,6 +8,7 @@ import { useSceneRegistry } from "@/app/hooks/SceneRegistry";
 
 import Scene from "./scene/Scene";
 import { linkedWorks, workImages, workTitle } from "./scene/works";
+import WorksDetail from "./scene/WorksDetail";
 import WorksHud from "./scene/WorksHud";
 import WorksPosters from "./scene/WorksPosters";
 import {
@@ -189,6 +190,7 @@ const Works: FC<WorksProps> = ({ slice }) => {
       style={{ height: `${heightVh}vh`, marginTop: `${-overlapVh}vh` }}
     >
       <WorksPosters works={works} />
+      <WorksDetail works={works} />
       <WorksHud titles={works.map(workTitle)} />
     </section>
   );

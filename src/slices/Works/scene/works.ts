@@ -72,3 +72,37 @@ export function workLive(item: WorkItem) {
 export function workYear(item: WorkItem) {
   return workData(item)?.year?.trim() || null;
 }
+
+/**
+ * The work's own page, as the route resolver in src/prismicio writes it — the
+ * address the tunnel shows a work at (see ./WorksDetail). Null for a link
+ * Prismic could not resolve.
+ */
+export function workUrl(item: WorkItem) {
+  return asLink(item.works) ?? null;
+}
+
+/** what kind of work it is, for the line over its name — "Live visuals" */
+export function workCategory(item: WorkItem) {
+  return workData(item)?.category?.trim() || null;
+}
+
+/** who it was for, under its name — "For Nachtlicht Festival" */
+export function workClient(item: WorkItem) {
+  return workData(item)?.client?.trim() || null;
+}
+
+/** a paragraph or two about it, or null when it has none */
+export function workDescription(item: WorkItem) {
+  const field = workData(item)?.description;
+  return field && isFilled.richText(field) ? field : null;
+}
+
+/** its facts, label against value — medium, size, place — skipping half-filled rows */
+export function workFacts(item: WorkItem) {
+  return (workData(item)?.facts ?? []).flatMap((row) => {
+    const label = row.label?.trim();
+    const value = row.value?.trim();
+    return label && value ? [{ label, value }] : [];
+  });
+}

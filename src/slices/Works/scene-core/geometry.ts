@@ -66,7 +66,29 @@ export type PosterPatch = {
   /** the work it shows, and which of that work's pictures */
   work: number;
   image: number;
+  /**
+   * What taking it off the wall needs — see `paperGeometry` below and
+   * ../scene/Paper. The image's +x and +y as world directions at its middle;
+   * with `inward` they are a right-handed frame.
+   */
+  right: THREE.Vector3;
+  up: THREE.Vector3;
+  /**
+   * The picture as a flat sheet, in world units: its width along `right` and
+   * its height along `up`. Their ratio is `aspect`, so the cover crop fits it
+   * as it fits the wall.
+   */
+  width: number;
+  height: number;
+  /** how the image's x and y run over the rows (along) and columns (round) */
+  map: { x: AxisMap; y: AxisMap };
+  /** each row's share of the way along, 0 to 1, and how many columns round */
+  rows: Float32Array;
+  columns: number;
 };
+
+/** an image axis on a patch: along the tunnel or round it, and which way */
+type AxisMap = { along: boolean; flip: boolean };
 
 /**
  * Above this the build is refused rather than attempted. A path long enough or
@@ -311,7 +333,7 @@ function buildPatches(
     const right = new THREE.Vector3().crossVectors(up, inward);
 
     /** which way round the image's x or y runs: along or round, and which way */
-    const axis = (dir: THREE.Vector3) => {
+    const axis = (dir: THREE.Vector3): AxisMap => {
       const t = dir.dot(along);
       const r = dir.dot(around);
 
@@ -323,7 +345,7 @@ function buildPatches(
     const yAxis = axis(up);
 
     /** the image's x or y at a vertex `p` of the way along and `q` round */
-    const read = (ax: { along: boolean; flip: boolean }, p: number, q: number) => {
+    const read = (ax: AxisMap, p: number, q: number) => {
       const v = ax.along ? p : q;
       return ax.flip ? 1 - v : v;
     };
@@ -342,10 +364,12 @@ function buildPatches(
     const rows = b - a;
     const tube = fr.tube;
     const lift = POSTER_LIFT * tube;
+    const rowAt = new Float32Array(rows + 1);
 
     for (let i = a; i <= b; i++) {
       frameAt(path, Math.min(sValues[i], path.total), fr);
       const pAlong = (sValues[i] - sValues[a]) / (sValues[b] - sValues[a]);
+      rowAt[i - a] = pAlong;
 
       for (let j = 0; j <= cd.w; j++) {
         const u = -0.5 + (j0 + j) / radial;
@@ -379,6 +403,13 @@ function buildPatches(
     const lengthAround = (cd.w * 2 * Math.PI * tube) / radial;
 
     return {
+      right,
+      up,
+      width: xAxis.along ? lengthAlong : lengthAround,
+      height: yAxis.along ? lengthAlong : lengthAround,
+      map: { x: xAxis, y: yAxis },
+      rows: rowAt,
+      columns: cd.w,
       geometry,
       s: sMid,
       from: sValues[a],
@@ -393,6 +424,87 @@ function buildPatches(
       image: cd.image,
     };
   });
+}
+
+/**
+ * A poster again, as a sheet that can come off the wall — see ../scene/Paper.
+ *
+ * Its `uv` is the image's own, on an even `nx` by `ny` grid, so the sheet can
+ * bend smoothly anywhere: the poster's own mesh has a vertex only where the
+ * wall has one, a handful along and five or so round. Its `position` is where
+ * that point of the image is on the wall, read off the poster's own vertices
+ * by bilinear interpolation. Between two of them that is a straight line, which
+ * is what the wall's facets are, so the sheet starts out lying exactly where the
+ * poster does — not on the true circle between columns, which would be behind
+ * the shell.
+ */
+export function paperGeometry(patch: PosterPatch, nx = 48, ny = 32) {
+  const src = patch.geometry.getAttribute("position") as THREE.BufferAttribute;
+  const { rows, columns, map } = patch;
+  const stride = columns + 1;
+  const last = rows.length - 1;
+
+  const pos = new Float32Array((nx + 1) * (ny + 1) * 3);
+  const uv = new Float32Array((nx + 1) * (ny + 1) * 2);
+
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const d = new THREE.Vector3();
+
+  for (let j = 0; j <= ny; j++) {
+    for (let i = 0; i <= nx; i++) {
+      const x = i / nx;
+      const y = j / ny;
+
+      // back from the image's x and y to the way along and the way round
+      const fx = map.x.flip ? 1 - x : x;
+      const fy = map.y.flip ? 1 - y : y;
+      const along = map.x.along ? fx : fy;
+      const round = map.x.along ? fy : fx;
+
+      // the row pair it falls between: rows are evenly spaced on a straight,
+      // not quite elsewhere, so searched rather than divided
+      let r = 0;
+      while (r < last - 1 && rows[r + 1] < along) r++;
+      const span = Math.max(1e-9, rows[r + 1] - rows[r]);
+      const fr = Math.min(1, Math.max(0, (along - rows[r]) / span));
+
+      const q = round * columns;
+      const col = Math.min(columns - 1, Math.max(0, Math.floor(q)));
+      const fc = q - col;
+
+      const k = r * stride + col;
+      a.fromBufferAttribute(src, k);
+      b.fromBufferAttribute(src, k + 1);
+      c.fromBufferAttribute(src, k + stride);
+      d.fromBufferAttribute(src, k + stride + 1);
+      a.lerp(b, fc);
+      c.lerp(d, fc);
+      a.lerp(c, fr);
+
+      const v = j * (nx + 1) + i;
+      pos[v * 3] = a.x;
+      pos[v * 3 + 1] = a.y;
+      pos[v * 3 + 2] = a.z;
+      uv[v * 2] = x;
+      uv[v * 2 + 1] = y;
+    }
+  }
+
+  const index: number[] = [];
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const q = j * (nx + 1) + i;
+      index.push(q, q + 1, q + nx + 1, q + 1, q + nx + 2, q + nx + 1);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  return geometry;
 }
 
 /**

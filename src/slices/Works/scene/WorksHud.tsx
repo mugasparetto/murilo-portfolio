@@ -13,6 +13,7 @@ import {
   publishHudStage,
   useHud,
 } from "./hud";
+import { useDetail } from "./workDetail";
 import { flyToWorks } from "./worksScroll";
 
 /**
@@ -31,6 +32,9 @@ import { flyToWorks } from "./worksScroll";
  * Each tick is also a button. Clicking it flies the page to that card: a
  * scroll, so the tunnel plays through on the way exactly as if it had been
  * scrolled by hand.
+ *
+ * It stands down while a work is open, or being flown to (see ./WorksDetail):
+ * the scroll is held then, and the corner is the panel's.
  *
  * See ./HudDriver for the numbers the frame loop writes, and ./hud for where
  * along the flight each part happens.
@@ -76,7 +80,9 @@ function Digit({ value }: { value: number }) {
 }
 
 export default function WorksHud({ titles }: { titles: string[] }) {
-  const on = useHud((s) => s.on);
+  const flying = useHud((s) => s.on);
+  const held = useDetail((s) => s.held);
+  const on = flying && !held;
   const index = useHud((s) => s.index);
   const lenis = useLenis();
 

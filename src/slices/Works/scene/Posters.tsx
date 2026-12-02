@@ -3,22 +3,20 @@
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useLenis } from "lenis/react";
 
 import { setPageCursor } from "@/app/helpers/cursor";
 
 import { posterSpans, TUNNEL } from "../scene-core/presets";
 import { tunnelResources } from "../scene-core/resources";
 import { flight } from "./flight";
-import { hudLayout } from "./hud";
 import {
   posterActions,
   posterFocus,
   posterTitle,
   posterView,
 } from "./posterDom";
+import { paper, useDetail } from "./workDetail";
 import type { WorkImages } from "./works";
-import { flyToWorks } from "./worksScroll";
 
 /**
  * The works, as posters on the tunnel's wall.
@@ -51,15 +49,15 @@ import { flyToWorks } from "./worksScroll";
  * is in their shader.
  * Which work is pointed at is worked out here, by testing the pointer against
  * the posters each frame — not only when it moves, because the posters move
- * under a still pointer as the page scrolls. Clicking a poster of the work
- * that is up (below) follows its view link; clicking one of any other work
- * flies the page to it, as its tick in the HUD does (see ./WorksHud), and
- * follows its link on arrival — unless a wheel or a finger takes over on the
- * way. On a touch screen there is nothing to point with, so a tap on the work
- * that is up picks it, and a second tap on either of its posters opens it; a
- * tap on any other work flies to it and opens it the same way. The pointer on
+ * under a still pointer as the page scrolls. Clicking a poster follows its
+ * work's view link, which opens the work in the tunnel (see ./WorksDetail):
+ * the work that is up opens where it is, any other is flown to first, as its
+ * tick in the HUD does. On a touch screen there is nothing to point with, so
+ * a tap on the work that is up picks it, and a second tap on either of its
+ * posters opens it; a tap on any other work opens it at once. The pointer on
  * a work's buttons, or the keyboard's focus in them, shows its posters the
- * same way.
+ * same way. While a work is open, or on its way, none of this runs: the
+ * poster is off the wall and the rest of the tunnel is scenery.
  *
  * And the work that is up in the middle of the tunnel — its name, year and
  * buttons (see ./WorksPosters): only ever the one the flight has up (see
@@ -167,13 +165,6 @@ export default function Posters({
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
 
-  // read from the handlers, which are bound once
-  const lenis = useLenis();
-  const lenisRef = useRef(lenis);
-  useEffect(() => {
-    lenisRef.current = lenis;
-  }, [lenis]);
-
   /** what a click on a work's poster does — set by the pointer's effect */
   const goRef = useRef<(work: number) => void>(() => {});
 
@@ -267,19 +258,11 @@ export default function Posters({
     const state = ui.current;
 
     /**
-     * A click on a work's poster: open it if it is the one up, or fly to it —
-     * to the moment it is presented, where its tick in the HUD sends the page
-     * — and open it there.
+     * A click on a work's poster: its view link, which opens it in the tunnel
+     * — where it is if it is the one up, after a flight to it if not.
      */
     const go = (work: number) => {
-      const open = () => posterView(work)?.click();
-      if (work === state.title) {
-        open();
-        return;
-      }
-
-      const t = hudLayout(count).ticks[work];
-      if (t != null) flyToWorks(lenisRef.current, t, open);
+      posterView(work)?.click();
     };
 
     const onMove = (e: PointerEvent) => {
@@ -308,6 +291,7 @@ export default function Posters({
     const onClick = (e: MouseEvent) => {
       const t = e.target instanceof Element ? e.target : null;
       if (t?.closest(INTERACTIVE)) return;
+      if (useDetail.getState().held) return;
 
       // A tap waits for the frame loop, which is the only place the flight's
       // camera can be tested against: by now <ParallaxRig /> has put it back
@@ -396,6 +380,10 @@ export default function Posters({
       return;
     }
 
+    // A work open, or on its way: nothing is pointed at, and its buttons step
+    // back for the panel's.
+    const held = useDetail.getState().held || paper.work >= 0;
+
     const camera = state.camera as THREE.PerspectiveCamera;
     const reach = TUNNEL.fogFar * TUNNEL.scale;
     const near = TUNNEL.fogNear * TUNNEL.scale * 0.1;
@@ -423,7 +411,11 @@ export default function Posters({
     // still be reported over them, so only while they are.
     let under = -1;
 
-    if (p.in && !p.blocked) {
+    if (held) {
+      u.hovered = -1;
+      u.selected = -1;
+      p.tap = null;
+    } else if (p.in && !p.blocked) {
       under = p.over >= 0 && u.on[p.over] ? p.over : pick(p.x, p.y);
     }
 
@@ -520,7 +512,7 @@ export default function Posters({
 
     setTitle(title);
 
-    for (let i = 0; i < works; i++) show(i, i === title, i === title);
+    for (let i = 0; i < works; i++) show(i, i === title, i === title && !held);
   }, 0.6);
 
   const live = tunnelResources(radial, count);

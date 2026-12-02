@@ -224,6 +224,110 @@ body {
 }
 
 /*
+ * A work, open in the tunnel — see <WorksDetail /> in
+ * src/slices/Works/scene/WorksDetail.tsx.
+ *
+ * The name in the middle moves onto its place in the panel (`data-detail`,
+ * with the move written inline as a `transform`) on the poster's own curve
+ * and a beat behind it, as the poster comes off the wall; its year goes
+ * first. Coming back, the year waits for the name to land.
+ *
+ * Then the panel's lines come up one after another (`--i`), once the poster
+ * has nearly settled, and drop out together and quickly on the way out.
+ * Hidden panels are taken out of the way only once they have faded.
+ */
+.poster-title {
+  transition: transform 1s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.poster-title[data-detail] {
+  transition-delay: 0.15s;
+}
+
+.poster-year {
+  transition: opacity 0.4s ease-out 0.8s;
+}
+
+.poster-title[data-detail] .poster-year {
+  opacity: 0;
+  transition-duration: 0.2s;
+  transition-delay: 0s;
+}
+
+.detail-panel {
+  visibility: hidden;
+  transition: visibility 0s linear 0.35s;
+}
+
+.detail-panel[data-open] {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.detail-item {
+  opacity: 0;
+  translate: 0 0.75rem;
+  transition:
+    opacity 0.25s ease-out,
+    translate 0.3s ease-out;
+}
+
+.detail-panel[data-open] .detail-item {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 0.6s ease-out,
+    translate 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(0.8s + var(--i, 0) * 0.07s);
+}
+
+/* black behind the panel: from the bottom on a phone, the right from md */
+.detail-scrim {
+  opacity: 0;
+  transition: opacity 0.5s ease-out;
+  background: linear-gradient(
+    to top,
+    rgb(0 0 0 / 0.92) 0%,
+    rgb(0 0 0 / 0.8) 48%,
+    rgb(0 0 0 / 0) 62%
+  );
+}
+
+@media (min-width: 48rem) {
+  .detail-scrim {
+    background: linear-gradient(
+      to left,
+      rgb(0 0 0 / 0.88) 0%,
+      rgb(0 0 0 / 0.72) 30%,
+      rgb(0 0 0 / 0) 44%
+    );
+  }
+}
+
+/* in once the poster has crossed out from under it, a right-hand one included */
+.detail-scrim[data-on] {
+  opacity: 1;
+  transition-duration: 0.9s;
+  transition-delay: 0.55s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poster-title,
+  .poster-title[data-detail],
+  .poster-year,
+  .detail-scrim,
+  .detail-item,
+  .detail-panel[data-open] .detail-item {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+
+  .detail-item {
+    translate: 0 0;
+  }
+}
+
+/*
  * Hero scroll cue — see <ScrollCue /> in src/slices/Hero/ScrollCue.tsx.
  *
  * A segment as tall as its track falls from fully above it to fully below,

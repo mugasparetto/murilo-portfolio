@@ -122,11 +122,15 @@ const flyEase = (t: number) =>
  * `onArrive` runs once the page is there, and only if the flight got there
  * itself: a wheel, a finger or another fly-to taking over from it replaces
  * Lenis's callbacks, so it never runs.
+ *
+ * `force` flies while Lenis is stopped — which is how ./WorksDetail holds the
+ * page still under a work it is flying to — and `immediate` jumps.
  */
 export function flyToWorks(
   lenis: Lenis | undefined,
   progress: number,
   onArrive?: () => void,
+  { force = false, immediate = false } = {},
 ) {
   if (!lenis) return;
 
@@ -141,7 +145,8 @@ export function flyToWorks(
   lenis.scrollTo(y, {
     duration: flyDuration(Math.abs(y - window.scrollY) / innerHeight),
     easing: flyEase,
-    immediate: still,
+    immediate: still || immediate,
+    force,
     onComplete: onArrive,
   });
 }
