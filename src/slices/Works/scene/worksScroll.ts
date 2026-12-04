@@ -51,7 +51,7 @@ const state: { el: HTMLElement | null; top: number; height: number } = {
  * section has not been measured either, so {@link worksProgress} says "not
  * here" and nothing reads them.
  */
-const figures = { flightVh: 1, handoverVh: 0 };
+const figures = { flightVh: 1, handoverVh: 0, entryT: 0 };
 
 /**
  * Re-read the section's box.
@@ -132,14 +132,28 @@ export function flyToWorks(
   onArrive?: () => void,
   { force = false, immediate = false } = {},
 ) {
-  if (!lenis) return;
-
   // Onto the moment itself, so the HUD's cursor stops on the mark for it. A
   // couple of pixels past, because that is the exact moment the count turns
   // over, and a scroll rounded to the device pixel can stop just short of it
   // with the count one behind. Two pixels of a flight thousands long is
   // nothing on the rail.
   const y = Math.ceil(worksScrollY(progress)) + 2;
+  flyPageTo(lenis, y, onArrive, { force, immediate });
+}
+
+/**
+ * Fly the page to scroll `y`, the way {@link flyToWorks} does — the same
+ * length and easing, so the nav's jumps between sections feel like the HUD's
+ * hops along the tunnel. Reduced motion jumps.
+ */
+export function flyPageTo(
+  lenis: Lenis | undefined,
+  y: number,
+  onArrive?: () => void,
+  { force = false, immediate = false } = {},
+) {
+  if (!lenis) return;
+
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   lenis.scrollTo(y, {
@@ -152,9 +166,14 @@ export function flyToWorks(
 }
 
 /** Hands the flight's figures over — see {@link figures}. */
-export function publishWorksFlight(flightVh: number, handoverVh: number) {
+export function publishWorksFlight(
+  flightVh: number,
+  handoverVh: number,
+  entryT: number,
+) {
   figures.flightVh = Math.max(1, flightVh);
   figures.handoverVh = Math.max(0, handoverVh);
+  figures.entryT = Math.max(0, entryT);
 }
 
 /** how long the flight is, in vh of scroll — see {@link figures} */
@@ -165,6 +184,21 @@ export function worksFlightVh() {
 /** how much of the flight the handover takes, in vh — see {@link figures} */
 export function worksHandoverVh() {
   return figures.handoverVh;
+}
+
+/**
+ * How far past the HUD's zero the nav's "Works" lands, in vh of scroll. At the
+ * zero itself the wall title is only just up, sitting on the foot of the
+ * screen behind the nav; this much further carries it up to about the middle.
+ */
+const ENTRY_LEAD_VH = 30;
+
+/**
+ * Where the nav's "Works" lands, as section progress: {@link ENTRY_LEAD_VH}
+ * past the HUD's zero, where the wall starts to curl — see ./hud's `revealT`.
+ */
+export function worksEntry() {
+  return figures.entryT + ENTRY_LEAD_VH / figures.flightVh;
 }
 
 /** Hands the section over: <Works /> calls it with the element on mount. */

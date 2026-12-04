@@ -10,6 +10,7 @@ import Scene from "./scene/Scene";
 import { linkedWorks, workImages, workTitle } from "./scene/works";
 import WorksDetail from "./scene/WorksDetail";
 import WorksHud from "./scene/WorksHud";
+import { hudLayout } from "./scene/hud";
 import WorksPosters from "./scene/WorksPosters";
 import {
   measureWorks,
@@ -104,9 +105,14 @@ const Works: FC<WorksProps> = ({ slice }) => {
 
   // The About section reads this section's progress in vh to hand its grid
   // over to the wall, and how long the flight is depends on the count — so it
-  // gets the figures from here. See ./scene/worksScroll.
+  // gets the figures from here. See ./scene/worksScroll. So does the nav,
+  // for where its "Works" lands.
   useEffect(() => {
-    publishWorksFlight(heightVh - 100, wallHandoverVh(count));
+    publishWorksFlight(
+      heightVh - 100,
+      wallHandoverVh(count),
+      hudLayout(count).revealT,
+    );
   }, [count, heightVh]);
 
   // Drawn while the section is anywhere near the viewport, hidden once it is a
@@ -176,6 +182,7 @@ const Works: FC<WorksProps> = ({ slice }) => {
   return (
     <section
       ref={worksRef}
+      id="works"
       data-slice-type={slice.slice_type}
       data-slice-variation={slice.variation}
       // Nothing but scroll: everything this section shows is either in the

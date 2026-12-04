@@ -1,19 +1,55 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
+import type Lenis from "lenis";
+import { useLenis } from "lenis/react";
 import { blockInset } from "@/slices/Hero/scene/Name";
-import { useDetail } from "@/slices/Works/scene/workDetail";
+import { closeWork, useDetail } from "@/slices/Works/scene/workDetail";
+import {
+  flyPageTo,
+  flyToWorks,
+  worksEntry,
+} from "@/slices/Works/scene/worksScroll";
 
-/**
- * Targets are placeholders: no slice renders an `id` yet, so these scroll
- * nowhere until the sections carry one.
- */
 const LINKS = [
   { label: "About", href: "#about" },
-  { label: "Works", href: "#work" },
+  { label: "Works", href: "#works" },
   { label: "Contact", href: "#contact" },
 ];
+
+/**
+ * Send the page to `href`'s section.
+ *
+ * Through Lenis rather than the browser's hash jump: Lenis owns the scroll and
+ * would put a native jump back on its next frame, and flying there plays the
+ * camera through on the way, as scrolling by hand does.
+ *
+ * - `#` is the top.
+ * - `#about` lands where the hero's camera flight ends — the About section's
+ *   top without the negative margin that pulls it up over the hero's foot
+ *   between md and lg, i.e. the foot of the hero at every width.
+ * - `#works` lands on the wall title, the HUD's zero; see `worksEntry`.
+ * - anything else goes to the element with that id, if there is one.
+ */
+function flyToSection(lenis: Lenis, href: string) {
+  if (href === "#") {
+    flyPageTo(lenis, 0);
+    return;
+  }
+
+  if (href === "#works") {
+    flyToWorks(lenis, worksEntry());
+    return;
+  }
+
+  const el = document.getElementById(href.slice(1));
+  if (!el) return;
+
+  const lead = href === "#about" ? parseFloat(getComputedStyle(el).marginTop) : 0;
+  const y = el.getBoundingClientRect().top + window.scrollY - (lead || 0);
+  flyPageTo(lenis, Math.max(0, Math.round(y)));
+}
 
 export default function SiteNav() {
   // Below md the bar is a 40px hamburger anchored bottom-left; `open` grows it
@@ -25,6 +61,27 @@ export default function SiteNav() {
   // its bottom centre, so it covers less of the work's first picture coming
   // in under it (see src/slices/Works/scene/WorksDetail).
   const small = useDetail((s) => s.shown >= 0);
+  const lenis = useLenis();
+
+  const navigate = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
+    e.preventDefault();
+    setOpen(false);
+    if (!lenis) return;
+
+    // An open work holds the page still (Lenis stopped). Put the work back
+    // first and fly once ./WorksDetail has let the page go.
+    if (!useDetail.getState().held) {
+      flyToSection(lenis, href);
+      return;
+    }
+
+    closeWork();
+    const off = useDetail.subscribe((s) => {
+      if (s.held) return;
+      off();
+      flyToSection(lenis, href);
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -95,7 +152,7 @@ export default function SiteNav() {
           <div className="min-h-0 overflow-hidden md:contents">
             <Link
               href="#"
-              onClick={() => setOpen(false)}
+              onClick={(e) => navigate(e, "#")}
               className="pointer-events-auto mb-3 block font-display text-2xl max-md:px-3 max-md:pt-3 md:mb-0 md:mr-8 md:inline"
             >
               M.
@@ -106,7 +163,7 @@ export default function SiteNav() {
                 <li key={label}>
                   <Link
                     href={href}
-                    onClick={() => setOpen(false)}
+                    onClick={(e) => navigate(e, href)}
                     className={`group block whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-4 md:inline ${label === "Contact" ? "rounded-xs bg-white px-4 py-2 text-black max-md:w-full max-md:text-center" : "py-1 text-white/70 md:py-0"}`}
                   >
                     {/* Two stacked copies: the first slides out the bottom while the

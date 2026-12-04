@@ -139,6 +139,7 @@ const About: FC<AboutProps> = ({ slice }) => {
   return (
     <section
       ref={aboutRef}
+      id="about"
       data-slice-type={slice.slice_type}
       data-slice-variation={slice.variation}
       style={{ ...blockInset, ...height, ...LEAD }}
