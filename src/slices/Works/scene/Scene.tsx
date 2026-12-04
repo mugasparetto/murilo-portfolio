@@ -27,6 +27,7 @@ import { useCompactFlight } from "./flightPace";
 import HudDriver from "./HudDriver";
 import Paper from "./Paper";
 import Posters from "./Posters";
+import Scrim from "./Scrim";
 import WorksTitle from "./WorksTitle";
 import type { WorkImages } from "./works";
 import { worksProgress } from "./worksScroll";
@@ -432,6 +433,7 @@ export default function Scene({
       </mesh>
 
       <Posters radial={radial} count={count} images={images} />
+      <Scrim />
       <Paper radial={radial} count={count} />
       <HudDriver count={count} />
     </group>

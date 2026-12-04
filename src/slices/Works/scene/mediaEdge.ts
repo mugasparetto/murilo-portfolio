@@ -20,10 +20,10 @@ import * as THREE from "three";
  *
  * ── Why a canvas of its own ──────────────────────────────────────────────
  *
- * The tunnel's canvas is under the scrim (`.detail-scrim`), which is dark
- * over the panel's part of the screen (its right half from lg, its lower part
- * below), and the pictures run under it. So they are drawn in a canvas of
- * their own in the panel's layer, over the scrim, where their markup is. The markup stays where it was,
+ * The tunnel's canvas has the scrim in it (./Scrim), dark over the whole
+ * screen but for the poster, and the pictures run over it. So they are drawn
+ * in a canvas of their own in the panel's layer, where their markup is. The
+ * markup stays where it was,
  * unseen, and says where each one is, how big, and what it is called. A
  * picture is only swapped for its drawing once its texture is in, so it is
  * never missing; anything that can't be drawn (another host's file, no

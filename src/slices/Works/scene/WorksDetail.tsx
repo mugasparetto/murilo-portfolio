@@ -103,7 +103,7 @@ import { releaseEdge, setEdgeCanvas } from "./mediaEdge";
 
 /** the HUD's type: small tracked caps */
 const TYPE =
-  "text-[0.625rem] leading-none tracking-[0.2em] uppercase md:text-xs";
+  "text-[0.625rem] lg:text-[0.85rem] leading-none tracking-[0.2em] uppercase md:text-xs";
 
 /** keys that would scroll the page, held still while a work is open */
 const SCROLL_KEYS = new Set([
@@ -250,6 +250,7 @@ function Panel({
   open,
   withMedia,
   next,
+  prev,
   slotRef,
   headingRef,
 }: {
@@ -258,6 +259,7 @@ function Panel({
   open: boolean;
   withMedia: boolean;
   next: { url: string; title: string } | null;
+  prev: { url: string; title: string } | null;
   slotRef: (el: HTMLElement | null) => void;
   headingRef: (el: HTMLElement | null) => void;
 }) {
@@ -532,21 +534,6 @@ function Panel({
                 ) : (
                   <span />
                 )}
-
-                {next && (
-                  <a
-                    href={next.url}
-                    onClick={(e) => openInTunnel(e, next.url)}
-                    className="group/next -m-2 p-2 text-right focus-visible:outline-1 focus-visible:outline-white/60"
-                  >
-                    <span className={`${TYPE} block text-white/50`}>
-                      Next piece
-                    </span>
-                    <span className="mt-1.5 block text-sm underline-offset-4 group-hover/next:underline">
-                      {next.title}
-                    </span>
-                  </a>
-                )}
               </div>
             </div>
           </div>
@@ -573,6 +560,42 @@ function Panel({
                 }}
               />
             ))}
+          </div>
+        )}
+
+        {(next || prev) && (
+          <div
+            className="detail-item mt-6 flex justify-between lg:mx-auto lg:mt-12 lg:w-[90%]"
+            style={step(6)}
+          >
+            {prev && (
+              <a
+                href={prev.url}
+                onClick={(e) => openInTunnel(e, prev.url)}
+                className="group/prev -m-2 p-2 text-left focus-visible:outline-1 focus-visible:outline-white/60 flex-1 lg:flex-initial"
+              >
+                <span className={`${TYPE} block text-white/50`}>
+                  Previous piece
+                </span>
+                <span className="mt-1.5 lg:mt-3 block text-lg lg:text-4xl font-display uppercase underline-offset-4 group-hover/prev:underline">
+                  {prev.title}
+                </span>
+              </a>
+            )}
+            {next && (
+              <a
+                href={next.url}
+                onClick={(e) => openInTunnel(e, next.url)}
+                className="group/next -m-2 p-2 text-right focus-visible:outline-1 focus-visible:outline-white/60 flex-1 lg:flex-initial"
+              >
+                <span className={`${TYPE} block text-white/50`}>
+                  Next piece
+                </span>
+                <span className="mt-1.5 lg:mt-3 block text-lg lg:text-4xl font-display uppercase underline-offset-4 group-hover/next:underline">
+                  {next.title}
+                </span>
+              </a>
+            )}
           </div>
         )}
       </div>
@@ -862,28 +885,14 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
 
   return (
     <>
-      {/* Under the names, over the canvas: enough black behind the panel to
-          read it by, and none over the poster. */}
-      {/* Up with the panel's scroll, and taller than the screen by the
-          poster, so there is black under it all the way (./detailScroll). */}
-      <div
-        ref={(el) => {
-          detailScroll.scrim = el;
-          return () => {
-            detailScroll.scrim = null;
-          };
-        }}
-        aria-hidden
-        data-on={shown >= 0 || undefined}
-        className="detail-frame detail-scrim pointer-events-none fixed inset-x-0 top-0 z-9 h-[calc(100vh+var(--py)+var(--ph))] w-full"
-      />
-
+      {/* The black behind it all is in the tunnel's scene, under the poster
+          — see ./Scrim. */}
       <div
         ref={layerRef}
         style={blockInset}
         className="detail-frame detail-layer pointer-events-none fixed inset-0 z-11 h-screen w-full overflow-hidden"
       >
-        {/* where the open work's pictures are drawn, over the scrim and under
+        {/* where the open work's pictures are drawn, over the tunnel and under
             the panel's words — see ./mediaEdge */}
         <canvas
           ref={edgeCanvasRef}
@@ -900,10 +909,16 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
 
         {works.map((item, i) => {
           const n = (i + 1) % count;
+          const p = (i + count - 1) % count;
           const nextUrl = urls[n];
+          const prevUrl = urls[p];
           const next =
             count > 1 && nextUrl
               ? { url: nextUrl, title: workTitle(works[n]) }
+              : null;
+          const prev =
+            count > 1 && prevUrl
+              ? { url: prevUrl, title: workTitle(works[p]) }
               : null;
 
           return (
@@ -914,6 +929,7 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
               open={shown === i}
               withMedia={last === i}
               next={next}
+              prev={prev}
               slotRef={(el) => {
                 nameSlots.current[i] = el;
               }}

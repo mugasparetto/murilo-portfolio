@@ -76,8 +76,6 @@ export const detailScroll = {
   panels: [] as (PanelScroll | null)[],
   /** how far the panel of the work that is out is scrolled, this frame, px */
   y: 0,
-  /** the black behind the panel, which goes up with it — see ./WorksDetail */
-  scrim: null as HTMLElement | null,
 };
 
 /** how far work `i`'s panel is scrolled, px */
@@ -93,10 +91,9 @@ export function resetPanelScroll(i: number) {
 /** what was last written, so nothing is written on a frame nothing moved */
 let nameEl: HTMLElement | null = null;
 let nameY = 0;
-let scrimY = 0;
 
 /**
- * Every panel's Lenis moved on, then the name and the scrim placed from the
+ * Every panel's Lenis moved on, then the name placed from the
  * offset of the work that is out. ./Paper places the poster from
  * {@link detailScroll.y} itself, after this.
  */
@@ -122,15 +119,6 @@ export function tickDetailScroll(time: number) {
     el.style.translate = y ? `-50% calc(-50% - ${y}px)` : "";
     nameEl = el;
     nameY = y;
-  }
-
-  // The scrim is clear over the poster; up with it, until the poster has
-  // gone off the top and the panel is all there is.
-  const s = detailScroll.scrim;
-  const sy = Math.min(y, paper.slot.y + paper.slot.h);
-  if (s && sy !== scrimY) {
-    s.style.transform = sy ? `translateY(${-sy}px)` : "";
-    scrimY = sy;
   }
 }
 
