@@ -7,6 +7,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { usePathname } from "next/navigation";
 import Lenis from "lenis";
@@ -113,6 +115,22 @@ const SCROLL_KEYS = new Set([
   "ArrowUp",
   "ArrowDown",
 ]);
+
+/**
+ * What counts as the work itself, for a click outside it to close it: the
+ * poster's place, the words' block and the pictures' stack — marked
+ * `data-detail-inside` — and any link or button. Everything else on the panel
+ * is outside: the margins, the gap beside or under the poster, the space under
+ * the last picture.
+ */
+const isOutside = (t: EventTarget | null) =>
+  t instanceof Element && !t.closest("[data-detail-inside], a, button");
+
+/** how far a press may move and still be a click, in CSS pixels */
+const CLICK_SLOP = 8;
+
+/** the panel's speed, in CSS pixels a frame, above which a tap only stops it */
+const GLIDE_SPEED = 1;
 
 /** the next `n` animation frames, as a promise */
 const frames = (n: number) =>
@@ -328,12 +346,42 @@ function Panel({
   const id = `work-detail-${index}`;
   const step = (i: number) => ({ "--i": i }) as CSSProperties;
 
+  // A click outside the work closes it (see `isOutside`) — but only one that
+  // started outside too, so a drag selecting its words doesn't, that did not
+  // move, and that wasn't a finger stopping a fling: a tap to stop the panel
+  // is not a request to leave.
+  //
+  // "Gliding" is the panel's speed, not Lenis's `isScrolling`: that stays on
+  // to the last half pixel of the ease, a second and more after the panel
+  // looks still (lerp 0.07), and on for 400ms after a native scroll — the
+  // first click after a scroll was eaten. And a mouse click doesn't stop a
+  // glide anyway, so only a touch is held to it.
+  const press = useRef<{ x: number; y: number } | null>(null);
+  const onPointerDown = (e: ReactPointerEvent) => {
+    const lenis = detailScroll.panels[index]?.lenis;
+    const gliding =
+      e.pointerType === "touch" && Math.abs(lenis?.velocity ?? 0) > GLIDE_SPEED;
+    press.current =
+      e.isPrimary && !gliding && isOutside(e.target)
+        ? { x: e.clientX, y: e.clientY }
+        : null;
+  };
+  const onClick = (e: ReactMouseEvent) => {
+    const p = press.current;
+    press.current = null;
+    if (!p || !isOutside(e.target)) return;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > CLICK_SLOP) return;
+    closeWork();
+  };
+
   return (
     <section
       ref={scrollerRef}
       data-open={open || undefined}
       inert={!open}
       aria-labelledby={id}
+      onPointerDown={onPointerDown}
+      onClick={onClick}
       // its own scroll, not the page's — see ./detailScroll
       data-lenis-prevent
       className="detail-panel absolute inset-0 overflow-y-auto overscroll-contain data-open:pointer-events-auto"
@@ -345,147 +393,161 @@ function Panel({
         <div className="lg:flex lg:gap-(--gap)">
           {/* The poster's place. It is drawn there by ./Paper, into the
               layer's own slot (below), and moved up with this scroll. */}
-          <div aria-hidden className="h-(--ph) w-(--pw) shrink-0" />
+          <div
+            aria-hidden
+            data-detail-inside
+            className="h-(--ph) w-(--pw) shrink-0"
+          />
 
           <div className="mt-(--gap) lg:mt-0 lg:flex lg:min-h-(--ph) lg:w-(--panel) lg:shrink-0 lg:flex-col lg:justify-center">
-            <div
-              className="detail-item flex items-center justify-between gap-4"
-              style={step(0)}
-            >
-              <p className={`${TYPE} flex items-center gap-2.5 text-white/70`}>
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rounded-full bg-white"
-                />
-                {eyebrow || "Selected work"}
-              </p>
-
-              <button
-                type="button"
-                onClick={closeWork}
-                className={`${TYPE} -m-2 flex cursor-pointer items-center gap-2 p-2 text-white/70 transition-colors hover:text-white focus-visible:outline-1 focus-visible:outline-white/60`}
-              >
-                Close
-                <svg
-                  aria-hidden
-                  viewBox="0 0 10 10"
-                  className="size-[0.8em]"
-                  stroke="currentColor"
-                  strokeWidth={1.5}
-                >
-                  <path d="M1 1L9 9M9 1L1 9" />
-                </svg>
-              </button>
-            </div>
-
-            <h2
-              ref={headingRef}
-              id={id}
-              tabIndex={-1}
-              className="mt-4 outline-none md:mt-5"
-            >
-              <span className="sr-only">{title}</span>
-              {/* Where the name in the middle of the tunnel lands. Invisible: it is
-            the real one that is seen, moved onto this. */}
-              <span
-                ref={slotRef}
-                aria-hidden
-                className="invisible block"
-                style={
-                  layout
-                    ? {
-                        width: `min(100%, calc(var(--detail-cap) * ${layout.inkW / layout.cap}))`,
-                      }
-                    : undefined
-                }
-              >
-                {layout && (
-                  <TitleSvg
-                    caps={caps}
-                    layout={layout}
-                    className="block h-auto w-full"
-                  />
-                )}
-              </span>
-            </h2>
-
-            {client && (
-              <p
-                className="detail-item mt-2.5 text-sm text-white md:mt-3 md:text-base"
-                style={step(1)}
-              >
-                {client}
-              </p>
-            )}
-
-            {description && (
+            {/* the words' block, as tall as its words: beside a taller
+                poster, the space above and below it is outside */}
+            <div data-detail-inside>
               <div
-                className="detail-item mt-5 text-[0.8125rem] leading-relaxed text-white/70 md:mt-6 md:text-sm"
-                style={step(2)}
+                className="detail-item flex items-center justify-between gap-4"
+                style={step(0)}
               >
-                <PrismicRichText
-                  field={description}
-                  components={{
-                    paragraph: ({ children }) => (
-                      <p className="mt-3 first:mt-0">{children}</p>
-                    ),
-                  }}
-                />
-              </div>
-            )}
+                <p
+                  className={`${TYPE} flex items-center gap-2.5 text-white/70`}
+                >
+                  <span
+                    aria-hidden
+                    className="size-1.5 shrink-0 rounded-full bg-white"
+                  />
+                  {eyebrow || "Selected work"}
+                </p>
 
-            {facts.length > 0 && (
-              <dl
-                className="detail-item mt-6 border-b border-white/15 md:mt-7"
-                style={step(3)}
-              >
-                {facts.map(({ label, value }, i) => (
-                  <div
-                    key={i}
-                    className="flex items-baseline justify-between gap-6 border-t border-white/15 py-2.5 md:py-3"
+                <button
+                  type="button"
+                  onClick={closeWork}
+                  className={`${TYPE} -m-2 flex cursor-pointer items-center gap-2 p-2 text-white/70 transition-colors hover:text-white focus-visible:outline-1 focus-visible:outline-white/60`}
+                >
+                  Close
+                  <svg
+                    aria-hidden
+                    viewBox="0 0 10 10"
+                    className="size-[0.8em]"
+                    stroke="currentColor"
+                    strokeWidth={1.5}
                   >
-                    <dt className={`${TYPE} shrink-0 text-white/50`}>
-                      {label}
-                    </dt>
-                    <dd className="text-right text-xs md:text-sm">{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
+                    <path d="M1 1L9 9M9 1L1 9" />
+                  </svg>
+                </button>
+              </div>
 
-            <div
-              className="detail-item mt-7 flex items-end justify-between gap-6 "
-              style={step(4)}
-            >
-              {live ? (
-                <a
-                  href={live}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label={`Visit the live website: ${title} (opens in a new tab)`}
-                  className={`${BUTTON} bg-white text-black`}
+              <h2
+                ref={headingRef}
+                id={id}
+                tabIndex={-1}
+                className="mt-4 outline-none md:mt-5"
+              >
+                <span className="sr-only">{title}</span>
+                {/* Where the name in the middle of the tunnel lands. Invisible: it is
+            the real one that is seen, moved onto this. */}
+                <span
+                  ref={slotRef}
+                  aria-hidden
+                  className="invisible block"
+                  style={
+                    layout
+                      ? {
+                          width: `min(100%, calc(var(--detail-cap) * ${layout.inkW / layout.cap}))`,
+                        }
+                      : undefined
+                  }
                 >
-                  <Roll>Live website</Roll>
-                  <Fly dir={[1, -1]} icon={ArrowUpRight} size="size-[0.9em]" />
-                </a>
-              ) : (
-                <span />
+                  {layout && (
+                    <TitleSvg
+                      caps={caps}
+                      layout={layout}
+                      className="block h-auto w-full"
+                    />
+                  )}
+                </span>
+              </h2>
+
+              {client && (
+                <p
+                  className="detail-item mt-2.5 text-sm text-white md:mt-3 md:text-base"
+                  style={step(1)}
+                >
+                  {client}
+                </p>
               )}
 
-              {next && (
-                <a
-                  href={next.url}
-                  onClick={(e) => openInTunnel(e, next.url)}
-                  className="group/next -m-2 p-2 text-right focus-visible:outline-1 focus-visible:outline-white/60"
+              {description && (
+                <div
+                  className="detail-item mt-5 text-[0.8125rem] leading-relaxed text-white/70 md:mt-6 md:text-sm"
+                  style={step(2)}
                 >
-                  <span className={`${TYPE} block text-white/50`}>
-                    Next piece
-                  </span>
-                  <span className="mt-1.5 block text-sm underline-offset-4 group-hover/next:underline">
-                    {next.title}
-                  </span>
-                </a>
+                  <PrismicRichText
+                    field={description}
+                    components={{
+                      paragraph: ({ children }) => (
+                        <p className="mt-3 first:mt-0">{children}</p>
+                      ),
+                    }}
+                  />
+                </div>
               )}
+
+              {facts.length > 0 && (
+                <dl
+                  className="detail-item mt-6 border-b border-white/15 md:mt-7"
+                  style={step(3)}
+                >
+                  {facts.map(({ label, value }, i) => (
+                    <div
+                      key={i}
+                      className="flex items-baseline justify-between gap-6 border-t border-white/15 py-2.5 md:py-3"
+                    >
+                      <dt className={`${TYPE} shrink-0 text-white/50`}>
+                        {label}
+                      </dt>
+                      <dd className="text-right text-xs md:text-sm">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+
+              <div
+                className="detail-item mt-7 flex items-end justify-between gap-6 "
+                style={step(4)}
+              >
+                {live ? (
+                  <a
+                    href={live}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Visit the live website: ${title} (opens in a new tab)`}
+                    className={`${BUTTON} bg-white text-black`}
+                  >
+                    <Roll>Live website</Roll>
+                    <Fly
+                      dir={[1, -1]}
+                      icon={ArrowUpRight}
+                      size="size-[0.9em]"
+                    />
+                  </a>
+                ) : (
+                  <span />
+                )}
+
+                {next && (
+                  <a
+                    href={next.url}
+                    onClick={(e) => openInTunnel(e, next.url)}
+                    className="group/next -m-2 p-2 text-right focus-visible:outline-1 focus-visible:outline-white/60"
+                  >
+                    <span className={`${TYPE} block text-white/50`}>
+                      Next piece
+                    </span>
+                    <span className="mt-1.5 block text-sm underline-offset-4 group-hover/next:underline">
+                      {next.title}
+                    </span>
+                  </a>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -493,7 +555,10 @@ function Panel({
         {/* Its pictures and films, under both columns, one under another —
             the first just in at the foot of the screen (`.detail-media`). */}
         {medias.length > 0 && (
+          // one block, gaps and all: a tap between two pictures is a near
+          // miss, not a way out
           <div
+            data-detail-inside
             className="detail-item detail-media mx-auto flex flex-col gap-4 lg:w-9/10 lg:gap-8"
             style={step(5)}
           >
