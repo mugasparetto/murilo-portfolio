@@ -207,7 +207,7 @@ function Media({
       {...cors}
       src={media.url}
       srcSet={media.srcSet ?? undefined}
-      sizes="(min-width: 64rem) 75vw, (min-width: 48rem) 79vw, 88vw"
+      sizes="(min-width: 64.5625rem) 75vw, (min-width: 48rem) 79vw, 88vw"
       alt={label}
       ref={mediaRef}
       loading="lazy"

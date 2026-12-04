@@ -13,6 +13,7 @@ import {
   type TunnelSegment,
 } from "./path";
 import { posterLayout, POSTER_SLOTS, POSTERS } from "./posters";
+import { crownTable } from "./titleSheet";
 
 /**
  * The tunnel's dials, its presets, and which one the section flies.
@@ -1129,6 +1130,12 @@ type Launch = {
    * authored at.
    */
   cost: number;
+  /**
+   * The paced launch's ease, sampled — see {@link throatLaunchFor}. Section
+   * progress at each sample, and the share of the flight's weight there. When
+   * it is set, `slow` and `span` are not read.
+   */
+  table?: { p: Float64Array; x: Float64Array };
 };
 
 function launchFor(path: CompiledPath): Launch {
@@ -1171,7 +1178,8 @@ function launchFor(path: CompiledPath): Launch {
  * flight. Closed form, and it can be: the section asks for a distance from a
  * progress and never the other way round, so there is nothing to invert.
  */
-function launchEase({ slow, span, cost }: Launch, p: number) {
+function launchEase({ slow, span, cost, table }: Launch, p: number) {
+  if (table) return sampled(table.p, table.x, p);
   if (span <= 0) return p;
 
   if (p >= span) return ((span * (1 + slow)) / 2 + p - span) / cost;
@@ -1182,6 +1190,170 @@ function launchEase({ slow, span, cost }: Launch, p: number) {
   );
 }
 
+/** `ys` at `v` along the increasing `xs`, linearly between samples */
+function sampled(xs: Float64Array, ys: Float64Array, v: number) {
+  const n = xs.length - 1;
+  if (v <= xs[0]) return ys[0];
+  if (v >= xs[n]) return ys[n];
+
+  let lo = 0;
+  let hi = n;
+
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (xs[mid] <= v) lo = mid;
+    else hi = mid;
+  }
+
+  const t = (v - xs[lo]) / Math.max(1e-12, xs[hi] - xs[lo]);
+  return ys[lo] + (ys[hi] - ys[lo]) * t;
+}
+
+/* --------------------------------------------------------------------------
+   The paced launch, below `lg`
+   -------------------------------------------------------------------------- */
+
+/**
+ * Below `lg` the About column is still on screen when the flight takes over —
+ * the stats ride up over the throat (see `FOOT_PULL_SM` in
+ * ../../About/scene/AboutContent) — and the column goes at the page's pace: one
+ * screen per screen of scroll. The ordinary launch reaches the flight's own
+ * pace by the curl, and on the crown that is a couple of screens per screen, so
+ * the wall title shot up past type that was barely moving.
+ *
+ * So below `lg` the launch has a second stage. From the exit's speed it eases
+ * up across the flat wall to *the page's* speed, measured on the crown, holds
+ * that over the throat until the title has gone off the top, and only then
+ * eases up to the flight's own pace. The scroll the hold spends comes out of
+ * the page, as the first stage's does: everything past the throat still runs
+ * at exactly the pace it was authored at.
+ *
+ * On the crown rather than the spine because the crown is what is on screen,
+ * and the throat's bend puts it on the inside of the turn — a stretch of spine
+ * buys about 0.6 of it there (see ./titleSheet). A hold on the spine would
+ * speed up and slow down over the bend; on the crown it is steady.
+ */
+
+/** the hold's speed on the crown, in screens per screen of scroll */
+const THROAT_PACE = 1;
+
+/**
+ * Crown arc past the curl over which the pace is held — the wall title's
+ * reach, `WAKE_END` in ../scene/WorksTitle, plus half a frame for the screen
+ * centre to get there, so the last of the column has gone off the top before
+ * the flight picks up.
+ */
+const THROAT_HOLD = 1500 + HALF_FRAME;
+
+/** crown arc the pick-up after it takes, in world units — two screens */
+const THROAT_RAMP = 4 * HALF_FRAME;
+
+/** samples of the paced ease, over the whole flight */
+const THROAT_SAMPLES = 4096;
+
+const smooth = (u: number) => {
+  const v = u < 0 ? 0 : u > 1 ? 1 : u;
+  return v * v * (3 - 2 * v);
+};
+
+function throatLaunchFor(path: CompiledPath): Launch {
+  const curl = path.segs.find((seg) => seg.wrap1 > seg.wrap0);
+  if (!curl) return launchFor(path);
+
+  const total = path.weightB - path.weightA;
+  const N = THROAT_SAMPLES;
+
+  // spine distance at every sample of the flight's weight
+  const x = new Float64Array(N + 1);
+  const s = new Float64Array(N + 1);
+  for (let i = 0; i <= N; i++) {
+    x[i] = i / N;
+    s[i] = distanceOf(path, path.weightA + total * x[i]);
+  }
+
+  // the crown, from the top of the flight to well past the pick-up: the bend
+  // buys no less than about half its spine in crown, so three times over is
+  // ample
+  const crownEnd = Math.min(
+    path.total,
+    curl.s0 + 3 * (THROAT_HOLD + THROAT_RAMP),
+  );
+  const crown = crownTable(path, path.travelA, crownEnd, curl.s0, 2048);
+  const crownAt = (v: number) => sampled(crown.s, crown.L, v);
+
+  // The camera's crown position runs half a frame above the foot of the
+  // screen, which is what the curl is measured from: so the hold ends with the
+  // camera at THROAT_HOLD and the pick-up a ramp after that.
+  const holdEnd = THROAT_HOLD;
+  const rampEnd = THROAT_HOLD + THROAT_RAMP;
+  const flatEnd = (curl.w0 - path.weightA) / total;
+
+  // speeds as weight per vh
+  const nominal = TUNNEL.scale / TUNNEL.vhPerUnit;
+  const exit = ABOUT_EXIT_LIFT / 100;
+  const page = (THROAT_PACE * 2 * HALF_FRAME) / 100;
+
+  const vh = new Float64Array(N + 1);
+
+  for (let i = 1; i <= N; i++) {
+    const dw = (x[i] - x[i - 1]) * total;
+    const ds = s[i] - s[i - 1];
+    const sMid = (s[i] + s[i - 1]) / 2;
+    const dL = crownAt(s[i]) - crownAt(s[i - 1]);
+    const L = crownAt(sMid);
+
+    // each stage's speed in weight per vh at this sample: the exit's and the
+    // page's are distances per vh, the spine's and the crown's respectively
+    const atExit = ds > 0 ? (exit * dw) / ds : nominal;
+    const atPage = dL > 1e-9 ? (page * dw) / dL : nominal;
+
+    let r: number;
+    const xm = (x[i] + x[i - 1]) / 2;
+
+    if (xm < flatEnd) {
+      r = atExit + (atPage - atExit) * smooth(xm / Math.max(1e-9, flatEnd));
+    } else if (L < holdEnd) {
+      r = atPage;
+    } else {
+      r =
+        atPage +
+        (nominal - atPage) * smooth((L - holdEnd) / (rampEnd - holdEnd));
+    }
+
+    // never faster than the flight was authored at
+    vh[i] = vh[i - 1] + dw / Math.min(nominal, Math.max(1e-9, r));
+  }
+
+  const flightVh = vh[N];
+  const p = new Float64Array(N + 1);
+  for (let i = 0; i <= N; i++) p[i] = vh[i] / flightVh;
+
+  // `cost` is a divisor on the flight's nominal length — see `sectionVhOf`
+  const travel = total / path.scale;
+  const cost = (travel * TUNNEL.vhPerUnit) / flightVh;
+
+  return { slow: 0, span: 0, cost, table: { p, x } };
+}
+
+/** The tunnel with the launch its pace asks for — see {@link throatLaunchFor}. */
+const pacedTunnels = new Map<number, Tunnel>();
+
+function paced(count: number, compact: boolean): Tunnel {
+  const t = tunnel(count);
+  if (!compact) return t;
+
+  // The path is the ordinary one: its opening wall is solved off the ordinary
+  // launch, and the two launches open identically, so it is the same wall —
+  // exactly, at a zero handover; to within the first few vh of the ease above
+  // that.
+  const hit = pacedTunnels.get(count);
+  if (hit?.path === t.path) return hit;
+
+  const out = { path: t.path, launch: throatLaunchFor(t.path) };
+  pacedTunnels.set(count, out);
+  return out;
+}
+
 function distanceOn(t: Tunnel, progress: number) {
   const p = progress < 0 ? 0 : progress > 1 ? 1 : progress;
 
@@ -1190,10 +1362,15 @@ function distanceOn(t: Tunnel, progress: number) {
 
 /**
  * Where along the spine a scroll progress of 0..1 puts the camera, in the
- * tunnel built for `count` works.
+ * tunnel built for `count` works. `compact` is below `lg` — see
+ * {@link throatLaunchFor}.
  */
-export function flightDistance(count: number, progress: number) {
-  return distanceOn(tunnel(count), progress);
+export function flightDistance(
+  count: number,
+  progress: number,
+  compact = false,
+) {
+  return distanceOn(paced(count, compact), progress);
 }
 
 function sectionVhOf(t: Tunnel) {
@@ -1211,8 +1388,8 @@ function sectionVhOf(t: Tunnel) {
  * adding a work in Prismic can silently change the pace of the whole thing: a
  * longer tunnel takes more page, exactly as much more as it added.
  */
-export function worksSectionVh(count: number) {
-  return sectionVhOf(tunnel(count));
+export function worksSectionVh(count: number, compact = false) {
+  return sectionVhOf(paced(count, compact));
 }
 
 /**
@@ -1301,8 +1478,8 @@ function handoverOf(t: Tunnel) {
  * allowed to be zero. There is no window to spend then, only the one frame on
  * which the two lattices coincide exactly — so the swap happens on that.
  */
-export function wallHandoverVh(count: number) {
-  return handoverOf(tunnel(count));
+export function wallHandoverVh(count: number, compact = false) {
+  return handoverOf(paced(count, compact));
 }
 
 /* ==========================================================================

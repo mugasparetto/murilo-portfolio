@@ -23,6 +23,7 @@ import {
 } from "../scene-core/presets";
 import { tunnelResources } from "../scene-core/resources";
 import { flight } from "./flight";
+import { useCompactFlight } from "./flightPace";
 import HudDriver from "./HudDriver";
 import Paper from "./Paper";
 import Posters from "./Posters";
@@ -123,11 +124,15 @@ export default function Scene({
    * its half of the same fade from — see there, and see the write in the frame
    * loop for what the two halves are actually crossing.
    */
+  const compact = useCompactFlight();
   const flightVh = useMemo(
-    () => Math.max(1, worksSectionVh(count) - 100),
-    [count],
+    () => Math.max(1, worksSectionVh(count, compact) - 100),
+    [count, compact],
   );
-  const handover = useMemo(() => Math.max(0, wallHandoverVh(count)), [count]);
+  const handover = useMemo(
+    () => Math.max(0, wallHandoverVh(count, compact)),
+    [count, compact],
+  );
 
   const root = useRef<THREE.Group>(null);
   const wash = useRef<THREE.Mesh>(null);
@@ -193,7 +198,7 @@ export default function Scene({
     }
 
     const t = progress > 1 ? 1 : progress;
-    const s = flightDistance(count, t);
+    const s = flightDistance(count, t, compact);
     const fr = frameAt(path, s, scratch.frame);
 
     // ── The wall's grid, coming up as the About section's goes out ────────

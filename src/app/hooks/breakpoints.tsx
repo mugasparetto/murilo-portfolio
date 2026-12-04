@@ -20,7 +20,7 @@ type ResponsiveReturn<T extends Breakpoints> = {
 export const BREAKPOINTS: Breakpoints = {
   sm: "40rem",
   md: "48rem",
-  lg: "64rem",
+  lg: "64.5625rem",
   xl: "80rem",
   "2xl": "96rem",
 } as const;
