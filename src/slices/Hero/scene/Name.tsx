@@ -15,6 +15,8 @@ import { KeyTextField } from "@prismicio/client";
 
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { toBaseFrame } from "@/app/components/ParallaxRig";
+import { useSectionOnScreenRef } from "@/app/helpers/sectionVisibility";
+import { clipToBackdrop, createBackdropClip } from "@/app/helpers/backdrop";
 import { defaultParams } from "../scene-core/params";
 import type { DoorProjection } from "../scene-core/doorProjection";
 
@@ -77,10 +79,16 @@ export type Layout = {
 
 const overlay: {
   band: HTMLDivElement | null;
+  /**
+   * Full-width box around the svg, carrying the About backdrop's cut-out. The
+   * band itself carries the door's, and nesting the two intersects them, so
+   * neither has to know about the other's path.
+   */
+  ink: HTMLDivElement | null;
   layout: Layout | null;
   /** the fill in use this breakpoint — see `blockFill` */
   fill: number;
-} = { band: null, layout: null, fill: 0 };
+} = { band: null, ink: null, layout: null, fill: 0 };
 
 /** size the glyphs are measured at; the viewBox scales them from here */
 const NOMINAL = 100;
@@ -104,6 +112,18 @@ export const BLOCK_TOP = 0.05;
  * same number — both have to move together with the svg.
  */
 export const blockFill = (upMd: boolean) => (upMd ? 0.95 : 0.9);
+
+/**
+ * Widest any section title gets, in CSS px. Past it the titles stop following
+ * the viewport and sit centred at this width — the hero name here, <Title />
+ * in the About scene and <WorksTitle /> on the tunnel wall all read it, so the
+ * three still match on a wide screen.
+ */
+export const TITLE_MAX = 1920;
+
+/** a title's width in CSS px on a viewport `viewportW` wide */
+export const titleWidth = (viewportW: number, upMd: boolean) =>
+  Math.min(viewportW * blockFill(upMd), TITLE_MAX);
 
 /**
  * The same inset as custom properties, one per tier, for the overlays that line
@@ -249,7 +269,9 @@ export function nameBand(
   // which reads as shimmer on the stroked echoes
   out.y = Math.round(height * BLOCK_TOP + anchorDrift(ANCHOR, camera, height));
   // the svg's intrinsic ratio, so this matches its laid-out height exactly
-  out.height = Math.round((width * overlay.fill * layout.depth) / layout.inkW);
+  out.height = Math.round(
+    (Math.min(width * overlay.fill, TITLE_MAX) * layout.depth) / layout.inkW,
+  );
 
   return out;
 }
@@ -260,10 +282,7 @@ export function nameBand(
  * in the middle of its tunnel in this same block — see
  * ../../Works/scene/WorksPosters.
  */
-export function measure(
-  lines: string[],
-  withEchoes: boolean,
-): Layout | null {
+export function measure(lines: string[], withEchoes: boolean): Layout | null {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
 
@@ -405,62 +424,69 @@ export default function NameOverlay({
           full-bleed type at any viewport, and the band's height follows the
           intrinsic ratio without a single measurement */}
       {layout && (
-        <svg
-          aria-hidden
-          viewBox={`${-layout.inkW / 2} 0 ${layout.inkW} ${layout.depth}`}
-          style={{
-            display: "block",
-            width: `${fill * 100}%`,
-            height: "auto",
-            margin: "0 auto",
-            overflow: "visible",
+        <div
+          ref={(el) => {
+            overlay.ink = el;
           }}
         >
-          <defs>
-            {layout.echoes.map((echo, i) => (
-              <clipPath
-                key={i}
-                id={`${clip}-echo-${i}`}
-                clipPathUnits="userSpaceOnUse"
-              >
-                {/* keeps only the bottom `reveal` slice of the echo's caps */}
-                <rect
-                  x={-layout.inkW}
-                  width={layout.inkW * 2}
-                  y={echo.baseline - layout.cap * echo.reveal}
-                  height={layout.cap * (echo.reveal + ECHO_STROKE + 0.1)}
-                />
-              </clipPath>
-            ))}
-          </defs>
-
-          <g
-            fontFamily='"Monument Extended", sans-serif'
-            fontWeight={800}
-            fontSize={NOMINAL}
+          <svg
+            aria-hidden
+            viewBox={`${-layout.inkW / 2} 0 ${layout.inkW} ${layout.depth}`}
+            style={{
+              display: "block",
+              width: `${fill * 100}%`,
+              maxWidth: TITLE_MAX,
+              height: "auto",
+              margin: "0 auto",
+              overflow: "visible",
+            }}
           >
-            {layout.baselines.map((baseline, i) => (
-              <text key={i} x={layout.origins[i]} y={baseline} fill="#fff">
-                {lines[i]}
-              </text>
-            ))}
-
-            {/* empty below md, where the layout carries no echoes */}
-            {layout.echoes.map((echo, i) => (
-              <g key={i} clipPath={`url(#${clip}-echo-${i})`}>
-                <text
-                  x={layout.origins[layout.origins.length - 1]}
-                  y={echo.baseline}
-                  fill="none"
-                  stroke="#fff"
-                  strokeWidth={layout.cap * ECHO_STROKE}
+            <defs>
+              {layout.echoes.map((echo, i) => (
+                <clipPath
+                  key={i}
+                  id={`${clip}-echo-${i}`}
+                  clipPathUnits="userSpaceOnUse"
                 >
-                  {lines[lines.length - 1]}
+                  {/* keeps only the bottom `reveal` slice of the echo's caps */}
+                  <rect
+                    x={-layout.inkW}
+                    width={layout.inkW * 2}
+                    y={echo.baseline - layout.cap * echo.reveal}
+                    height={layout.cap * (echo.reveal + ECHO_STROKE + 0.1)}
+                  />
+                </clipPath>
+              ))}
+            </defs>
+
+            <g
+              fontFamily='"Monument Extended", sans-serif'
+              fontWeight={800}
+              fontSize={NOMINAL}
+            >
+              {layout.baselines.map((baseline, i) => (
+                <text key={i} x={layout.origins[i]} y={baseline} fill="#fff">
+                  {lines[i]}
                 </text>
-              </g>
-            ))}
-          </g>
-        </svg>
+              ))}
+
+              {/* empty below md, where the layout carries no echoes */}
+              {layout.echoes.map((echo, i) => (
+                <g key={i} clipPath={`url(#${clip}-echo-${i})`}>
+                  <text
+                    x={layout.origins[layout.origins.length - 1]}
+                    y={echo.baseline}
+                    fill="none"
+                    stroke="#fff"
+                    strokeWidth={layout.cap * ECHO_STROKE}
+                  >
+                    {lines[lines.length - 1]}
+                  </text>
+                </g>
+              ))}
+            </g>
+          </svg>
+        </div>
       )}
     </div>
   );
@@ -484,6 +510,8 @@ export function NameDriver({
   const lastBandH = useRef(NaN);
   const lastCut = useRef<boolean | null>(null);
   const lastHidden = useRef<boolean | null>(null);
+  const heroOnScreen = useSectionOnScreenRef("scene-hero");
+  const backdropClip = useMemo(() => createBackdropClip(), []);
 
   useFrame(() => {
     const band = overlay.band;
@@ -491,7 +519,9 @@ export function NameDriver({
 
     const { y, height: bandH } = rect;
 
-    const hidden = y + bandH < 0;
+    // gone with the hero's own group — see <HeadlineDriver />, for which this
+    // is the half that matters
+    const hidden = !heroOnScreen.current || y + bandH < 0;
     if (hidden !== lastHidden.current) {
       band.style.visibility = hidden ? "hidden" : "visible";
       lastHidden.current = hidden;
@@ -503,6 +533,20 @@ export function NameDriver({
     if (y !== lastY.current) {
       band.style.transform = `translate3d(0,${y}px,0)`;
       lastY.current = y;
+    }
+
+    // the About backdrop, once it has risen into the block. The ink box spans
+    // the band's full width from its top, which is the shape the clip expects.
+    if (overlay.ink) {
+      clipToBackdrop(
+        backdropClip,
+        overlay.ink,
+        camera,
+        size.width,
+        size.height,
+        y,
+        bandH,
+      );
     }
 
     // --- door cut-out, in the band's own box.

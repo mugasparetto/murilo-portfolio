@@ -71,9 +71,12 @@ export type BackdropClip = {
 };
 
 export function createBackdropClip(): BackdropClip {
+  // room for 64 points. The outline is about 30, and one that doesn't fit
+  // isn't truncated: it skips the clip and shows the whole overlay, so leave
+  // plenty of headroom.
   return {
-    poly: new Int32Array(64),
-    written: new Int32Array(64),
+    poly: new Int32Array(128),
+    written: new Int32Array(128),
     scratch: new THREE.Vector3(),
     count: 0,
     cut: null,

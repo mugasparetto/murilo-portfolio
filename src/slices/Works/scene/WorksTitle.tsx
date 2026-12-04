@@ -6,7 +6,7 @@ import { useThree } from "@react-three/fiber";
 
 import { ABOUT_POSE, poseFrame } from "@/app/components/poses";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
-import { blockFill } from "@/slices/Hero/scene/Name";
+import { titleWidth } from "@/slices/Hero/scene/Name";
 
 import { tunnelPath, WALL_Z } from "../scene-core/presets";
 import { crownTable, wallSheet } from "../scene-core/titleSheet";
@@ -338,7 +338,8 @@ export default function WorksTitle({ count }: { count: number }) {
       size.width / Math.max(1, size.height),
       WALL_Z,
     );
-    return frame.width * blockFill(up.md) * 0.97;
+    const share = titleWidth(size.width, up.md) / Math.max(1, size.width);
+    return frame.width * share * 0.97;
   }, [camera.fov, size.width, size.height, up.md]);
 
   const sheet = useMemo(

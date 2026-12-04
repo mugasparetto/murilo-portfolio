@@ -5,6 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { KeyTextField } from "@prismicio/client";
 
 import { clipToBackdrop, createBackdropClip } from "@/app/helpers/backdrop";
+import { useSectionOnScreenRef } from "@/app/helpers/sectionVisibility";
 import { blockInset, nameBand, type BandRect } from "./Name";
 import SpecularButton from "@/app/components/SpecularButton";
 
@@ -113,8 +114,10 @@ export default function HeadlineOverlay({
       //
       // The side inset matches the centred name svg's left edge, which pulls in
       // below md; both values come from `blockFill` via `blockInset`, so the two
-      // still move together.
-      className="pointer-events-none fixed top-0 left-0 z-1 w-full px-(--block-inset) pt-4 md:px-(--block-inset-md) md:pt-7 lg:pt-9 xl:pt-10 2xl:pt-11"
+      // still move together. Past the name's 1920px cap (TITLE_MAX) the inset
+      // follows the capped svg instead; the percentage is of the viewport,
+      // which is this fixed band's containing block.
+      className="pointer-events-none fixed top-0 left-0 z-1 w-full px-(--block-inset) pt-4 md:px-[max(var(--block-inset-md),calc((100%-1920px)/2))] md:pt-7 lg:pt-9 xl:pt-10 2xl:pt-11"
       style={{
         ...blockInset,
         contain: "layout style",
@@ -186,6 +189,7 @@ export function HeadlineDriver() {
   const clip = useMemo(() => createBackdropClip(), []);
   const lastY = useRef(NaN);
   const lastHidden = useRef<boolean | null>(null);
+  const heroOnScreen = useSectionOnScreenRef("scene-hero");
 
   useFrame(() => {
     const band = overlay.band;
@@ -196,7 +200,14 @@ export function HeadlineDriver() {
     const y = rect.y + rect.height;
     const bandH = overlay.height;
 
-    const hidden = y + bandH < 0;
+    // Off the top isn't enough on its own. The camera stops carrying the band
+    // once the hero is over, so on a short viewport — where the band is taller
+    // than the screen — it parks part-way up and never clears it, and the About
+    // backdrop it clips against doesn't reach the screen's sides on a wide one.
+    // It showed through About and on down the Works tunnel. So it goes when the
+    // hero's own group does: the section is off screen, nothing of the hero is
+    // drawn, and nothing it owns should be either.
+    const hidden = !heroOnScreen.current || y + bandH < 0;
     if (hidden !== lastHidden.current) {
       band.style.visibility = hidden ? "hidden" : "visible";
       lastHidden.current = hidden;

@@ -15,6 +15,10 @@ import Title from "./Title";
 import { readFaceSlot } from "./faceSlot";
 import { aboutExitProgress } from "./aboutExit";
 import { publishBackdrop } from "@/app/helpers/backdrop";
+import {
+  terrainCutChunk,
+  terrainCutUniforms,
+} from "@/slices/Hero/scene-core/terrainField";
 import { useScrollY } from "@/app/hooks/ScrollY";
 import {
   ABOUT_EXIT_LIFT,
@@ -31,6 +35,7 @@ import {
 import {
   aboutGridLiftCells,
   TUNNEL,
+  WALL_DEPTH,
   WALL_Z,
   wallCell,
   wallColumnCount,
@@ -84,6 +89,11 @@ type LinesProps = {
    * at the wall's width on the frame the wall takes it over.
    */
   thickness?: number | [number, number];
+  /**
+   * Run each line's top up to the hero ground's cut wherever the cut is higher
+   * — verticals only. See {@link LINE_VERTEX}.
+   */
+  toCut?: boolean;
   z?: number;
   color?: THREE.ColorRepresentation;
   /**
@@ -121,6 +131,15 @@ type LinesProps = {
  * isn't a MeshBasicMaterial. Three declares `instanceMatrix` and defines
  * USE_INSTANCING for any non-raw shader drawn by an InstancedMesh, but a
  * hand-written vertex shader still has to apply it.
+ *
+ * The columns' tops come up to the hero ground's cut, too. The cut is where
+ * the terrain stops at the wall, and on a wide, short window the bowl and the
+ * edge ridges lift it above the backdrop's top edge out at the sides. The hero
+ * fills the gap between with the cut's own face (see `terrainCurtainVertex`),
+ * black like the plane. A column that stopped at the plane would end in the
+ * middle of it, on that side only, since the ridges aren't symmetric and the
+ * pointer sway opens one side more. The cut moves with the ground's scroll,
+ * so it's worked out here every frame from the terrain's own uniforms.
  */
 const LINE_VERTEX = /* glsl */ `
   // x at the start of the exit, y at its end
@@ -128,8 +147,12 @@ const LINE_VERTEX = /* glsl */ `
   // 1 on the axis the line is thin along, 0 on the one it runs along
   uniform vec2 uAcross;
   uniform float uExit;
+  // 1 to run the top of the line up to the ground's cut — see LinesProps
+  uniform float uToCut;
 
   varying vec2 vWorld;
+
+${terrainCutChunk}
 
   void main() {
     // the geometry is a unit wide, so this is the width outright
@@ -141,6 +164,11 @@ const LINE_VERTEX = /* glsl */ `
     #endif
 
     vec4 world = modelMatrix * local;
+
+    // the line's top end, while there's a ground for it to meet
+    if (uToCut > 0.5 && uCutLive > 0.5 && position.y > 0.0) {
+      world.y = max(world.y, uCutOrigin + terrainCutHeight(world.x));
+    }
 
     vWorld = world.xy;
     gl_Position = projectionMatrix * viewMatrix * world;
@@ -196,6 +224,7 @@ function Lines({
   mask,
   orientation = "vertical",
   thickness = 0.02,
+  toCut = false,
   z = 0.001,
   color = "white",
   opacity = [0, 0.05],
@@ -231,8 +260,21 @@ function Lines({
             ? new THREE.Vector2(1, 0)
             : new THREE.Vector2(0, 1),
       },
+      // shared objects, written by <Terrain /> every frame
+      ...terrainCutUniforms,
+      uToCut: { value: toCut ? 1 : 0 },
     }),
-    [color, opacity, mask, exit, exitOpacity, live, thickness, orientation],
+    [
+      color,
+      opacity,
+      mask,
+      exit,
+      exitOpacity,
+      live,
+      thickness,
+      orientation,
+      toCut,
+    ],
   );
 
   // a unit across — the shader sets the width, see uThickness
@@ -284,6 +326,7 @@ function useUCurvePlane(
   height: number,
   curveDepth: number, // how far down the U dips at center
   segments = 64, // curve smoothness
+  reach = width / 2, // half the plane's full width; flat past the U
 ) {
   return useMemo(() => {
     const w = width;
@@ -293,16 +336,20 @@ function useUCurvePlane(
     const right = w / 2;
     const bottom = -h / 2;
     const top = h / 2;
+    const outer = Math.max(reach, right);
 
     // Clamp so you don't invert the shape accidentally
     const d = THREE.MathUtils.clamp(curveDepth, 0, h * 0.95);
 
     const shape = new THREE.Shape();
 
-    // Start bottom-left, go clockwise
-    shape.moveTo(left, bottom);
-    shape.lineTo(right, bottom);
-    shape.lineTo(right, top);
+    // Start bottom-left, go clockwise. The shoulders out to `outer` are flat
+    // at the corners' height; with no reach past the U they collapse to nothing
+    // and the shape is the plain U it always was.
+    shape.moveTo(-outer, bottom);
+    shape.lineTo(outer, bottom);
+    shape.lineTo(outer, top);
+    if (outer > right) shape.lineTo(right, top);
 
     // Top edge: go from (right, top) to (left, top) with a U dip
     // Using a cubic Bezier where both control points are lower than the top.
@@ -312,7 +359,8 @@ function useUCurvePlane(
     const cy2 = top - d;
     shape.bezierCurveTo(cx1, cy1, cx2, cy2, left, top);
 
-    shape.lineTo(left, bottom);
+    if (outer > right) shape.lineTo(-outer, top);
+    shape.lineTo(-outer, bottom);
     shape.closePath();
 
     const geometry = new THREE.ShapeGeometry(shape, segments);
@@ -339,7 +387,7 @@ function useUCurvePlane(
     }
 
     return { geometry, outline };
-  }, [width, height, curveDepth, segments]);
+  }, [width, height, curveDepth, segments, reach]);
 }
 
 /**
@@ -352,6 +400,9 @@ function useUCurvePlane(
  * control points being the same depth down.
  */
 function topEdgeDip(x: number, width: number, depth: number) {
+  // out on the flat shoulders — see {@link PLANE_REACH}
+  if (Math.abs(x) >= width / 2) return 0;
+
   let lo = 0;
   let hi = 1;
 
@@ -396,6 +447,22 @@ const GRID_OFFSET = 0.1;
 const PLANE_W = 2000;
 const PLANE_H = 2000;
 const PLANE_CURVE = 60;
+
+/**
+ * How far the plane reaches either side of centre, past the {@link PLANE_W} the
+ * U is cut across. Beyond the U it carries on flat at the corners' height.
+ *
+ * 2000 units is narrower than the screen at this depth once the viewport is
+ * wider than about 2.3:1. On a short desktop window or a 21:9 monitor, the hero
+ * showed down both sides of About — its terrain in the 3D, its headline in the
+ * DOM, which clips itself to this outline — and the grid stopped short of the
+ * edges. The U stays 2000 across, so nothing narrower than that moves.
+ *
+ * Out to the tunnel wall's own half-width, because this is that wall (see
+ * {@link WALL_Z}). Past it there are no columns left to rule, and it already
+ * covers a viewport of about 8.5:1.
+ */
+const PLANE_REACH = Math.max(PLANE_W / 2, Math.PI * WALL_DEPTH);
 
 /**
  * World y of the plane's top corners, below `md` and from `md` up. The curve
@@ -602,7 +669,7 @@ export default function Scene() {
    *
    * From the frame that flight starts, the tunnel draws this same lattice on
    * this same plane — so this grid is a second copy of it, and a copy that
-   * stops at the edges of a 2000 unit plane where the wall carries on. Left
+   * stops at the edges of the plane where the wall carries on. Left
    * drawn, that edge sweeps up the screen as the camera falls, which is a seam
    * in a surface that is supposed to be continuous. So it goes out over the
    * opening instead, while the wall's own copy comes up in its place.
@@ -639,6 +706,7 @@ export default function Scene() {
     PLANE_H,
     PLANE_CURVE, // 👈 increase/decrease this for a deeper/shallower U
     96, // 👈 smoothness
+    PLANE_REACH,
   );
 
   const planePos = useMemo<[number, number, number]>(
@@ -669,7 +737,7 @@ export default function Scene() {
    */
   const lines = useMemo(
     () =>
-      wallColumns(columns, PLANE_W / 2).map((x) => ({
+      wallColumns(columns, PLANE_REACH).map((x) => ({
         x,
         y: planePos[1] - topEdgeDip(x, PLANE_W, PLANE_CURVE),
       })),
@@ -1040,11 +1108,12 @@ export default function Scene() {
           exitOpacity={GRID_EXIT_OPACITY}
           live={gridLive}
           thickness={GRID_THICKNESS}
+          toCut
           z={GRID_OFFSET}
         />
         <Lines
           lines={hLines}
-          span={PLANE_W}
+          span={PLANE_REACH * 2}
           mask={gridMask}
           opacity={GRID_OPACITY}
           exit={gridExit}
