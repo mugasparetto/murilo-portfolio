@@ -304,7 +304,7 @@ const OPENING: TunnelSegment[] = [
 /** straight on into the pool: past `pool` you are under it */
 const PLUNGE: TunnelSegment = {
   label: "plunge",
-  run: 150,
+  run: 75,
   pool: 0.3,
   pace: 1.3,
 };
