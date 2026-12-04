@@ -100,6 +100,64 @@ body {
 }
 
 /*
+ * The scrollbar — see <ScrollRail /> in src/app/components/ScrollRail.tsx.
+ *
+ * Only where there is a fine pointer that can hover is the native bar hidden
+ * and the rail shown in its place. Touch keeps its own overlay bar.
+ *
+ * The thumb is moved by its scroller itself, as a scroll-driven animation, so
+ * it is composited and in step with the scroll with no script per frame. Which
+ * scroller is `--rail-timeline`: the document's for the page's rail, the open
+ * work's panel's (`--detail-scroll`, see `.detail-layer`) for its own. Without
+ * the timeline, `--rail-p` is written from a `scroll` listener instead. `--rail-h` and `--rail-thumb` are lengths and not
+ * percentages because the translate's own percentages are the thumb's height,
+ * and the ticks' `top` needs the same two figures.
+ */
+.scroll-rail {
+  display: none;
+  --rail-h: clamp(12rem, 50vh, 30rem);
+  --rail-thumb: 3.25rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  html {
+    scrollbar-width: none;
+  }
+
+  html::-webkit-scrollbar {
+    display: none;
+  }
+
+  .scroll-rail {
+    display: block;
+  }
+}
+
+.scroll-rail-thumb {
+  translate: 0 calc(var(--rail-p, 0) * (var(--rail-h) - var(--rail-thumb)));
+}
+
+@keyframes scroll-rail-thumb {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(var(--rail-h) - var(--rail-thumb));
+  }
+}
+
+/* Longhands, so `animation-duration` keeps the `auto` that fills the range —
+   see the About pile's note further down. */
+@supports (animation-timeline: scroll()) {
+  .scroll-rail-thumb {
+    animation-name: scroll-rail-thumb;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: var(--rail-timeline, scroll(root block));
+  }
+}
+
+/*
  * Hero CTA icon swap — see <CtaOverlay /> in src/slices/Hero/scene/Cta.tsx.
  *
  * Plain CSS rather than hover: utilities because the transitions are declared
@@ -308,8 +366,19 @@ body {
   }
 }
 
+/*
+ * The open work's panel names its scroll, and the layer lets the work's rail
+ * (a sibling of the panels, not inside one) run its thumb on it — see
+ * src/slices/Works/scene/DetailRail.tsx. Named on the panel last opened
+ * (`data-rail`) rather than the open one, so it outlasts the rail's fade.
+ */
 .detail-layer {
   container-type: size;
+  timeline-scope: --detail-scroll;
+}
+
+.detail-panel[data-rail] {
+  scroll-timeline: --detail-scroll block;
 }
 
 .detail-panel {
