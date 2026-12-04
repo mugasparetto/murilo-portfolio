@@ -145,6 +145,10 @@ export function flyToWorks(
  * Fly the page to scroll `y`, the way {@link flyToWorks} does — the same
  * length and easing, so the nav's jumps between sections feel like the HUD's
  * hops along the tunnel. Reduced motion jumps.
+ *
+ * Any Lenis, not only the page's: an open work's panel flies with it too (its
+ * scroll rail). The distance is read off the Lenis given, which for the page's
+ * is `window.scrollY`.
  */
 export function flyPageTo(
   lenis: Lenis | undefined,
@@ -157,7 +161,7 @@ export function flyPageTo(
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   lenis.scrollTo(y, {
-    duration: flyDuration(Math.abs(y - window.scrollY) / innerHeight),
+    duration: flyDuration(Math.abs(y - lenis.actualScroll) / innerHeight),
     easing: flyEase,
     immediate: still || immediate,
     force,

@@ -27,6 +27,7 @@ import {
 } from "./detailScroll";
 
 import { posterSpans } from "../scene-core/presets";
+import DetailRail from "./DetailRail";
 import { flight } from "./flight";
 import { hudLayout } from "./hud";
 import { posterTitle, posterView } from "./posterDom";
@@ -380,6 +381,8 @@ function Panel({
     <section
       ref={scrollerRef}
       data-open={open || undefined}
+      // the panel whose scroll the work's rail shows — see ./DetailRail
+      data-rail={withMedia || undefined}
       inert={!open}
       aria-labelledby={id}
       onPointerDown={onPointerDown}
@@ -546,6 +549,7 @@ function Panel({
           // miss, not a way out
           <div
             data-detail-inside
+            data-rail-mark="Media"
             className="detail-item detail-media mx-auto flex flex-col gap-4 lg:w-9/10 lg:gap-8"
             style={step(5)}
           >
@@ -565,6 +569,7 @@ function Panel({
 
         {(next || prev) && (
           <div
+            data-rail-mark="More"
             className="detail-item mt-6 flex justify-between lg:mx-auto lg:mt-12 lg:w-[90%]"
             style={step(6)}
           >
@@ -939,6 +944,9 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
             />
           );
         })}
+
+        {/* the open work's scrollbar, over its panel — see ./DetailRail */}
+        <DetailRail index={last} open={shown >= 0} />
       </div>
     </>
   );
