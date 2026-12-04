@@ -425,7 +425,8 @@ const POSTER_VERT = /* glsl */ `
  * and white to its own colours, and the border comes up brighter than white
  * (`uGlow`) with a soft falloff inside it (`uGlowInner`, `uGlowWidth`). Being
  * over 1, it is past the bloom's threshold, and the bloom turns it into a
- * glow round the poster.
+ * glow round the poster. `uColor` 1 has the picture in colour regardless — the
+ * floor's posters below `lg`.
  *
  * `uCrop` is the image's cover fit, offset then scale, so a picture of any
  * shape fills the poster without being stretched. Until the image arrives the
@@ -443,6 +444,7 @@ const POSTER_FRAG = /* glsl */ `
   uniform vec4 uCrop;
   uniform float uReady;
   uniform float uHover;
+  uniform float uColor;
   uniform float uOpacity;
   uniform float uBorder;
   uniform float uGlow;
@@ -455,10 +457,10 @@ const POSTER_FRAG = /* glsl */ `
 
     vec3 img = texture2D(uMap, uCrop.xy + vUv * uCrop.zw).rgb;
 
-    // black and white until pointed at; Rec. 709 luma, which is right for
-    // linear sRGB primaries
+    // black and white until pointed at, unless always in colour; Rec. 709
+    // luma, which is right for linear sRGB primaries
     float grey = dot(img, vec3(0.2126, 0.7152, 0.0722));
-    img = mix(vec3(grey), img, uHover);
+    img = mix(vec3(grey), img, max(uHover, uColor));
 
     // the placeholder tile: 0.05 on the screen, which is 0.004 in linear
     vec3 col = mix(vec3(0.004), img, uReady);
@@ -492,6 +494,7 @@ export function makePosterMaterial() {
       uCrop: { value: new THREE.Vector4(0, 0, 1, 1) },
       uReady: { value: 0 },
       uHover: { value: 0 },
+      uColor: { value: 0 },
       uOpacity: { value: 1 },
       // 2 CSS px, the site's border; ../scene/Posters sets it per device pixel
       uBorder: { value: 2 },

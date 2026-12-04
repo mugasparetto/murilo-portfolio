@@ -769,7 +769,12 @@ export const GALLERY: TunnelPreset = (count) => {
   const wallRun = HALF_FRAME / TUNNEL.scale;
   const curlEnd = TUNNEL.overhang + wallRun + THROAT_RUN;
 
-  const last = places.reduce((m, p) => Math.max(m, p.to), POSTERS.start);
+  // Sized by the wide screens' posters only, so the floor's below `lg` never
+  // move the plunge: the last of them may run a few cells into it, which is
+  // straight too.
+  const last = places
+    .filter((p) => p.screens === "wide")
+    .reduce((m, p) => Math.max(m, p.to), POSTERS.start);
   const run = Math.max(10 * GRID_CELL, cellAt(last + POSTERS.after) - curlEnd);
 
   const pace = POSTERS.vhPerCell / (GRID_CELL * TUNNEL.vhPerUnit);
@@ -799,6 +804,7 @@ export const GALLERY: TunnelPreset = (count) => {
         work: p.work,
         image: p.image,
         stretch: p.stretch,
+        screens: p.screens,
       },
     })),
     wallRun,
@@ -1506,7 +1512,7 @@ export function posterMoments(count: number): number[] {
   const path = tunnelPath(count);
   const cell = wallCell(TUNNEL.radial);
   const out = path.cards
-    .filter((card) => card.image === 0)
+    .filter((card) => card.image === 0 && card.screens !== "compact")
     .sort((a, b) => a.work - b.work)
     .map((card) => card.s - POSTERS.view * cell);
 

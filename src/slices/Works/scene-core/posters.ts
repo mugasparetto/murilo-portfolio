@@ -128,6 +128,31 @@ export const POSTERS = {
 };
 
 /**
+ * Below `lg`, where a wall poster is a sliver at the edge of an upright
+ * screen: one poster per work, its first picture, laid on the floor down the
+ * middle and in colour, in place of the wall poster and the second picture.
+ * The works are presented at the same moments (see `view`), so the flight, the
+ * names and the HUD are the same on every screen.
+ */
+export const FLOOR_POSTERS = {
+  /** cells along the tunnel — the picture's height, as it is seen */
+  along: 12,
+  /**
+   * Cells round the tube — its width. An upright phone sees about six cells
+   * of floor across where the poster's near edge is (see `ahead`).
+   */
+  around: 8,
+  /**
+   * Cells from the middle of the work's wall poster, as it hangs on a wide
+   * screen, to this one's near edge. At 3, with `view` 14, the near edge is
+   * 17 cells ahead when its work is presented — clear of the screen's bottom.
+   */
+  ahead: 3,
+  /** as {@link POSTERS.stretch} */
+  stretch: 2,
+};
+
+/**
  * Where each work's posters hang and how big they are, in turn: the first work
  * gets the first slot, the second the second, and the list starts over when
  * there are more works than slots.
@@ -191,6 +216,8 @@ export type PosterPlace = {
   image: number;
   /** how many times its length the picture is drawn along the tunnel */
   stretch: number;
+  /** wide screens' posters, or the floor's below `lg` — see {@link FLOOR_POSTERS} */
+  screens: "wide" | "compact";
 };
 
 /** where round the tube a slot's middle sits, as ./path's `u` */
@@ -212,7 +239,8 @@ function slotU(side: PosterSide, lift: number, columns: number) {
 
 /**
  * The posters for `count` works, on a tube ruled into `columns` cells round:
- * each work's wall poster, then its second. Each wall poster starts where the
+ * each work's wall poster, then its second, then — for below `lg` — every
+ * work's floor poster (see {@link FLOOR_POSTERS}). Each wall poster starts where the
  * one before it ended plus its gap — but never before the one before it
  * started, so the works keep their order along the tunnel. A second picture
  * hangs off its own wall poster, and does not move the next.
@@ -243,6 +271,7 @@ export function posterLayout(count: number, columns: number): PosterPlace[] {
       work: i,
       image: 0,
       stretch: 1,
+      screens: "wide",
     });
 
     const second = slot.second;
@@ -261,6 +290,7 @@ export function posterLayout(count: number, columns: number): PosterPlace[] {
         work: i,
         image: 1,
         stretch: second.stretch ?? POSTERS.stretch,
+        screens: "wide",
       });
     }
 
@@ -268,9 +298,31 @@ export function posterLayout(count: number, columns: number): PosterPlace[] {
     end = Math.max(end, from + along);
   }
 
-  if (process.env.NODE_ENV !== "production") warnOverlaps(out, columns);
+  const floor: PosterPlace[] = out
+    .filter((p) => p.image === 0)
+    .map((p) => {
+      const along = Math.max(1, Math.round(FLOOR_POSTERS.along));
+      const from = Math.round((p.from + p.to) / 2 + FLOOR_POSTERS.ahead);
 
-  return out;
+      return {
+        from,
+        to: from + along,
+        u: slotU("floor", 0, columns),
+        w: Math.max(1, Math.round(FLOOR_POSTERS.around)),
+        h: along,
+        work: p.work,
+        image: 0,
+        stretch: FLOOR_POSTERS.stretch,
+        screens: "compact",
+      };
+    });
+
+  if (process.env.NODE_ENV !== "production") {
+    warnOverlaps(out, columns);
+    warnOverlaps(floor, columns);
+  }
+
+  return [...out, ...floor];
 }
 
 /**

@@ -5,9 +5,10 @@ import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 
 import { smoothstep } from "../scene-core/path";
-import { tunnelResources } from "../scene-core/resources";
+import { posterOnScreen, tunnelResources } from "../scene-core/resources";
 import { detailScroll, tickDetailScroll } from "./detailScroll";
 import { flight } from "./flight";
+import { compactFlight } from "./flightPace";
 import { cover } from "./Posters";
 import { paper, settlePaper } from "./workDetail";
 
@@ -169,7 +170,10 @@ export default function Paper({
       const live = tunnelResources(radial, count);
       if (!live) return;
       live.paperMesh.visible = false;
-      for (const mesh of live.posterMeshes) mesh.visible = true;
+      const compact = compactFlight();
+      live.posterMeshes.forEach((mesh, k) => {
+        mesh.visible = posterOnScreen(live.build.patches[k], compact);
+      });
     },
     [radial, count],
   );
@@ -200,15 +204,21 @@ export default function Paper({
     // back on the wall: the next time it comes off, it may be from elsewhere
     if (paper.t === 0) m.grabFor = -1;
 
+    // the posters this screen hangs — see `posterOnScreen`
+    const compact = compactFlight();
+
     let i = -1;
     if (paper.work >= 0) {
-      i = patches.findIndex((p) => p.work === paper.work && p.image === 0);
+      i = patches.findIndex(
+        (p) =>
+          p.work === paper.work && p.image === 0 && posterOnScreen(p, compact),
+      );
     }
 
     const out = i >= 0 && paper.t > 0 && flight.active;
 
     for (let k = 0; k < posterMeshes.length; k++) {
-      const shown = !(out && k === i);
+      const shown = posterOnScreen(patches[k], compact) && !(out && k === i);
       if (posterMeshes[k].visible !== shown) posterMeshes[k].visible = shown;
     }
 
@@ -355,7 +365,11 @@ export default function Paper({
     u.uGlow.value = wall.uGlow.value;
     u.uGlowWidth.value = wall.uGlowWidth.value;
     u.uGlowInner.value = wall.uGlowInner.value;
-    u.uColor.value = Math.max(hover, smoothstep(t / 0.3));
+    u.uColor.value = Math.max(
+      hover,
+      wall.uColor.value as number,
+      smoothstep(t / 0.3),
+    );
     u.uFrame.value = hover * (1 - smoothstep(t / 0.12));
 
     // the sheet's own plane, turned to the camera (at the origin, in view

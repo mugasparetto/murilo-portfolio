@@ -266,14 +266,14 @@ body {
 /*
  * Where an open work's poster and panel go: one 4:3 box for the poster (its
  * width `--pw`, height `--ph`, top-left `--px` `--py`), and the panel beside it
- * from md — a row of poster, `--gap`, panel, centred in the screen between
- * `--top` and `--bottom` and as big as fits there. On a phone the poster is
- * on top and the panel under it.
+ * from lg — a row of poster, `--gap`, panel, centred in the screen between
+ * `--top` and `--bottom` and as big as fits there. Below lg (phones and
+ * tablets) the poster is on top and the panel under it.
  *
- * Under them all, the work's pictures, as wide as the two columns: from md,
+ * Under them all, the work's pictures, as wide as the two columns: from lg,
  * far enough down that `--peek` of the first shows at the foot of the screen
  * (if the panel is no taller than the poster), and at least `4rem` under
- * them. On a phone the panel is long enough to say it scrolls by itself.
+ * them. Below lg the panel is long enough to say it scrolls by itself.
  *
  * In container units of the layer (`.detail-layer`), which is the canvas's
  * box, so ./Paper's measurements of the slot are in the units it draws in.
@@ -290,8 +290,9 @@ body {
   --py: 7cqh;
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 64.5625rem) {
   .detail-frame {
+    --edge: 8.5cqw;
     --gap: 3cqw;
     --panel: clamp(20rem, 32.5cqw, 42rem);
     --top: 12cqh;
@@ -306,12 +307,6 @@ body {
     --py: calc(
       var(--top) + (100cqh - var(--top) - var(--bottom) - var(--ph)) / 2
     );
-  }
-}
-
-@media (min-width: 64.5625rem) {
-  .detail-frame {
-    --edge: 8.5cqw;
   }
 }
 
@@ -333,7 +328,7 @@ body {
   margin-top: 2.5rem;
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 64.5625rem) {
   .detail-media {
     margin-top: max(4rem, 100cqh - var(--py) - var(--ph) - var(--peek));
   }
@@ -372,7 +367,7 @@ body {
 
 /*
  * Black behind the panel, up to the poster's edge: from below it on a phone,
- * from the right from md.
+ * from the right from lg.
  */
 .detail-scrim {
   opacity: 0;
@@ -385,7 +380,7 @@ body {
   );
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 64.5625rem) {
   .detail-scrim {
     background: linear-gradient(
       to left,

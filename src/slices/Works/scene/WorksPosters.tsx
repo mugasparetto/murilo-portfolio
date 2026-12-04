@@ -18,13 +18,7 @@ import {
   publishPosterView,
 } from "./posterDom";
 import { showWork } from "./workDetail";
-import {
-  workLive,
-  workTitle,
-  workUrl,
-  workYear,
-  type WorkItem,
-} from "./works";
+import { workLive, workTitle, workUrl, workYear, type WorkItem } from "./works";
 
 /**
  * What goes with the posters on the tunnel's wall: the work's name in the
@@ -40,7 +34,8 @@ import {
  *
  * Solid caps in Monument Extended, as the hero name and the section titles
  * are set, but without their stroked echoes — centred on the far end of the
- * tunnel, which on the gallery is the middle of the screen. The year sits
+ * tunnel, which on the gallery is the middle of the screen; below `lg` the
+ * block sits a little higher, clear of the floor's posters. The year sits
  * over it in the HUD's small caps, out of the way of that centring. One block
  * per work, stacked; the one that is up has `data-on`, the one that just went
  * has `data-out`, and the change rolls like the nav's links: the next drops
@@ -53,7 +48,7 @@ import {
  * it for "live website" — left out when the work has none. Their labels roll
  * like the nav's links, and their icons (an eye, an arrow) fly through like
  * the hero CTA's.
- * They sit side by side under the name and fade with it: only there to be
+ * They sit side by side under the name — stacked, below `lg` — and fade with it: only there to be
  * clicked, or tabbed to, while their work is up (`data-on`, `data-shown`).
  * The pointer or the keyboard's focus on them lights their poster's border.
  *
@@ -161,7 +156,10 @@ export function Roll({ children }: { children: string }) {
  * A plain click on a link to a work opens it in the tunnel instead of
  * following it; a click meant for a new tab or window is left alone.
  */
-export function openInTunnel(e: MouseEvent<HTMLAnchorElement>, url: string | null) {
+export function openInTunnel(
+  e: MouseEvent<HTMLAnchorElement>,
+  url: string | null,
+) {
   if (
     !url ||
     e.defaultPrevented ||
@@ -198,7 +196,7 @@ function PosterActions({ index, item }: { index: number; item: WorkItem }) {
         if (next instanceof Node && e.currentTarget.contains(next)) return;
         if (posterFocus.index === index) posterFocus.index = -1;
       }}
-      className="invisible absolute top-full left-1/2 mt-6 grid grid-flow-col auto-cols-fr w-max -translate-x-1/2 items-center gap-3 opacity-0 transition-opacity duration-300 ease-out focus-within:pointer-events-auto focus-within:opacity-100 data-on:pointer-events-auto data-on:opacity-100 data-on:delay-150 data-shown:visible motion-reduce:transition-none md:mt-8"
+      className="invisible absolute top-full left-1/2 mt-6 grid grid-flow-row auto-cols-fr w-max -translate-x-1/2 items-center gap-3 opacity-0 transition-opacity duration-300 ease-out focus-within:pointer-events-auto focus-within:opacity-100 data-on:pointer-events-auto data-on:opacity-100 data-on:delay-150 data-shown:visible motion-reduce:transition-none md:mt-8 lg:grid-flow-col"
     >
       <PrismicNextLink
         ref={(el: HTMLAnchorElement | null) => {
@@ -312,7 +310,7 @@ function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
         publishPosterTitle(index, el);
         return () => publishPosterTitle(index, null);
       }}
-      className="poster-title absolute top-1/2 left-1/2 -translate-1/2"
+      className="poster-title absolute top-[38%] left-1/2 -translate-1/2 lg:top-1/2"
       style={
         layout
           ? ({ "--ratio": layout.inkW / layout.cap } as CSSProperties)

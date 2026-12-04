@@ -5,6 +5,7 @@ import {
   makeFrame,
   surfaceNormal,
   surfacePoint,
+  type CompiledCard,
   type CompiledPath,
 } from "./path";
 import { TUNNEL } from "./presets";
@@ -66,6 +67,8 @@ export type PosterPatch = {
   /** the work it shows, and which of that work's pictures */
   work: number;
   image: number;
+  /** the screens it is drawn on, null for all — see `TunnelCard` in ./path */
+  screens: CompiledCard["screens"];
   /**
    * What taking it off the wall needs — see `paperGeometry` below and
    * ../scene/Paper. The image's +x and +y as world directions at its middle;
@@ -422,6 +425,7 @@ function buildPatches(
         : lengthAround / lengthAlong,
       work: cd.work,
       image: cd.image,
+      screens: cd.screens,
     };
   });
 }
