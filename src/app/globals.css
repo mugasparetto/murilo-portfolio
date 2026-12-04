@@ -277,8 +277,6 @@ body {
  *
  * In container units of the layer (`.detail-layer`), which is the canvas's
  * box, so ./Paper's measurements of the slot are in the units it draws in.
- * Elsewhere (the scrim) they fall back to the viewport's, which is near
- * enough for a gradient.
  */
 .detail-frame {
   --edge: 6cqw;
@@ -365,44 +363,10 @@ body {
   }
 }
 
-/*
- * Black behind the panel, up to the poster's edge: from below it on a phone,
- * from the right from lg.
- */
-.detail-scrim {
-  opacity: 0;
-  transition: opacity 0.5s ease-out;
-  background: linear-gradient(
-    to bottom,
-    rgb(0 0 0 / 0) calc(var(--py) + var(--ph)),
-    rgb(0 0 0 / 0.8) calc(var(--py) + var(--ph) + var(--gap) + 4rem),
-    rgb(0 0 0 / 0.92) 100%
-  );
-}
-
-@media (min-width: 64.5625rem) {
-  .detail-scrim {
-    background: linear-gradient(
-      to left,
-      rgb(0 0 0 / 0.88) 0%,
-      rgb(0 0 0 / 0.72) calc(var(--px) + var(--panel)),
-      rgb(0 0 0 / 0) calc(var(--px) + var(--panel) + var(--gap))
-    );
-  }
-}
-
-/* in once the poster has crossed out from under it, a right-hand one included */
-.detail-scrim[data-on] {
-  opacity: 1;
-  transition-duration: 0.9s;
-  transition-delay: 0.55s;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .poster-title,
   .poster-title[data-detail],
   .poster-year,
-  .detail-scrim,
   .detail-item,
   .detail-panel[data-open] .detail-item {
     transition-duration: 0s;
