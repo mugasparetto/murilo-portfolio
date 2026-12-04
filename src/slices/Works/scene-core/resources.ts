@@ -1,6 +1,11 @@
 import * as THREE from "three";
 
-import { buildTunnel, paperGeometry, type TunnelGeometry } from "./geometry";
+import {
+  buildTunnel,
+  paperGeometry,
+  type PosterPatch,
+  type TunnelGeometry,
+} from "./geometry";
 import { frameAt, makeFrame, type CompiledPath } from "./path";
 import { tunnelPath } from "./presets";
 import {
@@ -81,6 +86,18 @@ export type TunnelResources = {
 };
 
 /**
+ * Whether a poster is drawn on this screen: below `lg` (`compact`) the floor's
+ * posters, from it up the walls' and the second pictures — see
+ * `FLOOR_POSTERS` in ./posters. A mesh that is not is hidden, and not pointed
+ * at either.
+ */
+export function posterOnScreen(patch: PosterPatch, compact: boolean) {
+  return (
+    patch.screens === null || patch.screens === (compact ? "compact" : "wide")
+  );
+}
+
+/**
  * Keyed by work count and column count, the two things that can differ. One
  * entry in practice: the column count is fixed, and the work count only moves
  * if a Prismic preview changes it mid-session — which leaves the old entry
@@ -139,7 +156,12 @@ export function tunnelResources(
   // offset.
   const posterGroup = new THREE.Group();
 
-  const posterMats = build.patches.map(() => makePosterMaterial());
+  const posterMats = build.patches.map((patch) => {
+    const mat = makePosterMaterial();
+    // the floor's, below `lg`, are always in colour
+    if (patch.screens === "compact") mat.uniforms.uColor.value = 1;
+    return mat;
+  });
   const posterMeshes = build.patches.map((patch, i) => {
     const mesh = new THREE.Mesh(patch.geometry, posterMats[i]);
     // Small enough to cull, and still: its sphere is computed once in

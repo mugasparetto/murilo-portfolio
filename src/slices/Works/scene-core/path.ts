@@ -81,7 +81,15 @@ export type TunnelCard = {
    * for it — the way words painted on a road are.
    */
   stretch?: number;
+  /**
+   * Which screens it hangs on: `wide` from `lg` up, `compact` below it. Left
+   * out, both. The path is the same either way — only which posters are drawn
+   * on it changes (see ../scene/flightPace).
+   */
+  screens?: PosterScreens;
 };
+
+export type PosterScreens = "wide" | "compact";
 
 /**
  * One leg of the spine. Everything is optional and anything left out holds
@@ -175,6 +183,8 @@ export type CompiledCard = {
   work: number;
   image: number;
   stretch: number;
+  /** see {@link TunnelCard} — null for both */
+  screens: PosterScreens | null;
 };
 
 export type CompiledPath = {
@@ -340,6 +350,7 @@ export function compile(
         work: cd.work === undefined ? -1 : Math.max(0, Math.floor(cd.work)),
         image: cd.image === undefined ? 0 : Math.max(0, Math.floor(cd.image)),
         stretch: cd.stretch === undefined ? 1 : Math.max(0.1, cd.stretch),
+        screens: cd.screens ?? null,
       });
     }
 

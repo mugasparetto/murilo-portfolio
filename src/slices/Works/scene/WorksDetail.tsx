@@ -133,7 +133,7 @@ const PRISMIC_HOST = /(^|\.)prismic\.io$|^prismic-io\.s3\.amazonaws\.com$/;
 
 /**
  * One of a work's pictures or films, centred under the panel's two columns at
- * nine tenths of their width from md (a phone keeps all of it).
+ * nine tenths of their width from lg (below it they keep all of it).
  *
  * A film plays, muted and looped, only while its work is open and it is on
  * the screen, and loads nothing until then.
@@ -207,7 +207,7 @@ function Media({
       {...cors}
       src={media.url}
       srcSet={media.srcSet ?? undefined}
-      sizes="(min-width: 64.5625rem) 75vw, (min-width: 48rem) 79vw, 88vw"
+      sizes="(min-width: 64.5625rem) 75vw, 88vw"
       alt={label}
       ref={mediaRef}
       loading="lazy"
@@ -263,7 +263,14 @@ function Panel({
     lenis.stop();
     detailScroll.panels[index] = { lenis, el, medias: [] };
 
+    // Lenis keeps the scroll's height, and measures it again only when its
+    // content's box changes size — not on a change of padding, which is
+    // outside that box. So its border box is watched too.
+    const ro = new ResizeObserver(() => lenis.resize());
+    ro.observe(content, { box: "border-box" });
+
     return () => {
+      ro.disconnect();
       lenis.destroy();
       if (detailScroll.panels[index]?.lenis === lenis) {
         detailScroll.panels[index] = null;
@@ -331,19 +338,16 @@ function Panel({
       data-lenis-prevent
       className="detail-panel absolute inset-0 overflow-y-auto overscroll-contain data-open:pointer-events-auto"
     >
-      <div
-        ref={bodyRef}
-        className="px-(--px) pt-(--py) pb-[calc(var(--block-inset)+3.5rem)] md:pb-24"
-      >
-        {/* The poster, then the panel: under it on a phone, beside it from md
+      <div ref={bodyRef} className="px-(--px) pt-(--py) pb-70">
+        {/* The poster, then the panel: under it below lg, beside it from lg
             and as tall as it at least, its rows centred on it. See
             `.detail-frame` in globals.css. */}
-        <div className="md:flex md:gap-(--gap)">
+        <div className="lg:flex lg:gap-(--gap)">
           {/* The poster's place. It is drawn there by ./Paper, into the
               layer's own slot (below), and moved up with this scroll. */}
           <div aria-hidden className="h-(--ph) w-(--pw) shrink-0" />
 
-          <div className="mt-(--gap) md:mt-0 md:flex md:min-h-(--ph) md:w-(--panel) md:shrink-0 md:flex-col md:justify-center">
+          <div className="mt-(--gap) lg:mt-0 lg:flex lg:min-h-(--ph) lg:w-(--panel) lg:shrink-0 lg:flex-col lg:justify-center">
             <div
               className="detail-item flex items-center justify-between gap-4"
               style={step(0)}
@@ -490,7 +494,7 @@ function Panel({
             the first just in at the foot of the screen (`.detail-media`). */}
         {medias.length > 0 && (
           <div
-            className="detail-item detail-media mx-auto flex flex-col gap-4 md:w-9/10 md:gap-8"
+            className="detail-item detail-media mx-auto flex flex-col gap-4 lg:w-9/10 lg:gap-8"
             style={step(5)}
           >
             {medias.map((media, i) => (

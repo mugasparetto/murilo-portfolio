@@ -7,8 +7,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { setPageCursor } from "@/app/helpers/cursor";
 
 import { posterSpans, TUNNEL } from "../scene-core/presets";
-import { tunnelResources } from "../scene-core/resources";
+import { posterOnScreen, tunnelResources } from "../scene-core/resources";
 import { flight } from "./flight";
+import { useCompactFlight } from "./flightPace";
 import {
   posterActions,
   posterFocus,
@@ -52,11 +53,11 @@ import type { WorkImages } from "./works";
  * under a still pointer as the page scrolls. Clicking a poster follows its
  * work's view link, which opens the work in the tunnel (see ./WorksDetail):
  * the work that is up opens where it is, any other is flown to first, as its
- * tick in the HUD does. On a touch screen there is nothing to point with, so
- * a tap on the work that is up picks it, and a second tap on either of its
- * posters opens it; a tap on any other work opens it at once. The pointer on
- * a work's buttons, or the keyboard's focus in them, shows its posters the
- * same way. While a work is open, or on its way, none of this runs: the
+ * tick in the HUD does. On a touch screen a tap does the same: one tap on
+ * either of a work's posters opens it. The pointer on a work's buttons, or the
+ * keyboard's focus in them, shows its posters the same way. Below `lg`, with
+ * nothing pointed at, the work that is up shows its poster lit, border and
+ * glow. While a work is open, or on its way, none of this runs: the
  * poster is off the wall and the rest of the tunnel is scenery.
  *
  * And the work that is up in the middle of the tunnel — its name, year and
@@ -164,6 +165,7 @@ export default function Posters({
 }) {
   const gl = useThree((s) => s.gl);
   const size = useThree((s) => s.size);
+  const compact = useCompactFlight();
 
   /** what a click on a work's poster does — set by the pointer's effect */
   const goRef = useRef<(work: number) => void>(() => {});
@@ -226,6 +228,8 @@ export default function Posters({
 
     live.posterMats.forEach((mat, i) => {
       const patch = live.build.patches[i];
+      // only what this screen hangs — a phone never fetches the walls'
+      if (!posterOnScreen(patch, compact)) return;
       const pics = images[patch.work];
       // a work without a picture for this poster hangs its first again
       const url = pics?.[patch.image] ?? pics?.[0];
@@ -250,7 +254,7 @@ export default function Posters({
     return () => {
       alive = false;
     };
-  }, [radial, count, images, gl]);
+  }, [radial, count, images, gl, compact]);
 
   // ── The pointer ───────────────────────────────────────────────────────
   useEffect(() => {
@@ -397,6 +401,8 @@ export default function Posters({
 
       const hits = scratch.raycaster.intersectObjects(posterMeshes, false);
       for (const hit of hits) {
+        // the raycaster tests hidden meshes too: the other screen's posters
+        if (!hit.object.visible) continue;
         if (hit.distance < reach * PICK_REACH) {
           return hit.object.userData.poster as number;
         }
@@ -427,22 +433,43 @@ export default function Posters({
       u.hovered = -1;
     }
 
+    // ── The work that is up ─────────────────────────────────────────────
+    //
+    // Only ever the one the flight has up — see `posterSpans` in
+    // ../scene-core/presets, which the HUD counts by too. Pointing at a
+    // poster lights its border and nothing else.
+    let title = -1;
+    const spans = posterSpans(count);
+    for (let i = 0; i + 1 < spans.length; i++) {
+      if (flight.s >= spans[i] && flight.s < spans[i + 1]) {
+        title = i;
+        break;
+      }
+    }
+
+    setTitle(title);
+
+    // One tap opens: the work that is up where it is, any other after a
+    // flight there, lit on the way.
     if (p.tap) {
       const hit = pick(p.tap.x, p.tap.y);
       p.tap = null;
 
-      // the work that is up opens on a second tap; any other flies there at
-      // once and opens on arrival
-      if (hit >= 0 && hit !== u.title) {
-        u.selected = hit;
-        goRef.current(hit);
-      } else if (hit >= 0 && hit === u.selected) posterView(hit)?.click();
-      else u.selected = hit;
+      u.selected = hit;
+      if (hit >= 0) goRef.current(hit);
     }
 
     const focused = posterFocus.index < works ? posterFocus.index : -1;
     const active =
-      u.hovered >= 0 ? u.hovered : focused >= 0 ? focused : u.selected;
+      u.hovered >= 0
+        ? u.hovered
+        : focused >= 0
+          ? focused
+          : u.selected >= 0
+            ? u.selected
+            : compact
+              ? title
+              : -1;
     u.active = active;
 
     setCursor(under >= 0 && under === u.hovered && !p.blocked);
@@ -483,7 +510,7 @@ export default function Posters({
       mat.uniforms.uGlowInner.value = GLOW.inner;
       mat.uniforms.uGlowWidth.value = GLOW.px * ratio;
 
-      if (patch.work === u.selected) {
+      if (patch.work === u.selected && posterOnScreen(patch, compact)) {
         const depth = scratch.p
           .copy(patch.centre)
           .sub(camera.position)
@@ -495,22 +522,6 @@ export default function Posters({
     // A tap's pick lets go once the middle of each of its work's posters is
     // behind the camera, or so far into the fog it is not worth pointing at.
     if (!selectedInView) u.selected = -1;
-
-    // ── The work that is up ─────────────────────────────────────────────
-    //
-    // Only ever the one the flight has up — see `posterSpans` in
-    // ../scene-core/presets, which the HUD counts by too. Pointing at a
-    // poster lights its border and nothing else.
-    let title = -1;
-    const spans = posterSpans(count);
-    for (let i = 0; i + 1 < spans.length; i++) {
-      if (flight.s >= spans[i] && flight.s < spans[i + 1]) {
-        title = i;
-        break;
-      }
-    }
-
-    setTitle(title);
 
     for (let i = 0; i < works; i++) show(i, i === title, i === title && !held);
   }, 0.6);

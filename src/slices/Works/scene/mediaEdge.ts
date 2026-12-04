@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 /**
  * An open work's pictures, drawn again in WebGL so the foot of the screen can
- * pull at them: whatever of them comes within {@link BAND} of it is smeared
+ * pull at them: whatever of them comes within {@link EDGE}'s band of it is smeared
  * down into it, flared out sideways as it goes, and split into its colours at
  * the fringes — so a picture peeking in pours into the bottom edge. The other
  * edges leave them be.
@@ -20,35 +20,43 @@ import * as THREE from "three";
  *
  * ── Why a canvas of its own ──────────────────────────────────────────────
  *
- * The tunnel's canvas is under the scrim (`.detail-scrim`), which from md is
- * dark over the panel's half of the screen, and the pictures run under both
- * halves. So they are drawn in a canvas of their own in the panel's layer,
- * over the scrim, where their markup is. The markup stays where it was,
+ * The tunnel's canvas is under the scrim (`.detail-scrim`), which is dark
+ * over the panel's part of the screen (its right half from lg, its lower part
+ * below), and the pictures run under it. So they are drawn in a canvas of
+ * their own in the panel's layer, over the scrim, where their markup is. The markup stays where it was,
  * unseen, and says where each one is, how big, and what it is called. A
  * picture is only swapped for its drawing once its texture is in, so it is
  * never missing; anything that can't be drawn (another host's file, no
- * WebGL, a phone, reduced motion) stays the markup, as it is.
+ * WebGL, reduced motion) stays the markup, as it is.
  *
  * Moved from ./detailScroll, in ./Paper's frame, so it is drawn at the scroll
  * the panel is painted at.
  */
 
-/**
- * how far up from the bottom edge it pulls, as a part of the screen's height — less
- * than the reference's, so the first picture's peek (`--peek`), which is all
- * in the band, isn't all pulled off the screen
- */
-const BAND = 0.1;
-/**
- * How hard: how far the colour at the very edge comes from, as a part of the
- * band. It grows as the cube of the depth, so it is gentle at first and a
- * smear at the very edge; over a third, the band folds back on itself.
- */
-const PULL = 0.1;
-/** how much wider it spreads at the very edge */
-const FLARE = 0.2;
-/** the colours' split, as a part of how far each pixel is moved */
-const SPLIT = 0.12;
+type EdgeDials = {
+  /**
+   * how far up from the bottom edge it pulls, as a part of the screen's
+   * height — less than the reference's, so the first picture's peek
+   * (`--peek`), which is all in the band, isn't all pulled off the screen
+   */
+  band: number;
+  /**
+   * How hard: how far the colour at the very edge comes from, as a part of
+   * the band. It grows as the cube of the depth, so it is gentle at first and
+   * a smear at the very edge; over a third, the band folds back on itself.
+   */
+  pull: number;
+  /** how much wider it spreads at the very edge */
+  flare: number;
+  /** the colours' split, as a part of how far each pixel is moved */
+  split: number;
+};
+
+/** the dials from md (tablets and up) */
+const EDGE: EdgeDials = { band: 0.1, pull: 0.1, flare: 0.2, split: 0.12 };
+
+/** the dials on a phone (below md, 48rem) */
+const EDGE_PHONE: EdgeDials = { band: 0.4, pull: 0.2, flare: 0.5, split: 0.12 };
 
 /** what ./detailScroll knows of each picture */
 export type EdgeMedia = {
@@ -101,6 +109,10 @@ const EDGE_VERT = /* glsl */ `
 const EDGE_FRAG = /* glsl */ `
   uniform sampler2D uScene;
   uniform vec2 uView;
+  uniform float uBand;
+  uniform float uPull;
+  uniform float uFlare;
+  uniform float uSplit;
   varying vec2 vUv;
 
   vec4 at(vec2 p) {
@@ -111,21 +123,21 @@ const EDGE_FRAG = /* glsl */ `
     // in the layer's pixels, from the top left
     vec2 p = vec2(vUv.x, 1.0 - vUv.y) * uView;
     vec2 c = uView * 0.5;
-    float B = ${BAND.toFixed(3)} * uView.y;
+    float B = uBand * uView.y;
 
     // how deep into the band, 0 at its top to 1 at the screen's foot
     float s = clamp(1.0 - (uView.y - p.y) / B, 0.0, 1.0);
 
     // Pulled: sampled further up, so it smears down into the edge…
-    vec2 q = p - vec2(0.0, ${PULL.toFixed(3)} * B * s * s * s);
+    vec2 q = p - vec2(0.0, uPull * B * s * s * s);
     // …and flared: sampled nearer the middle across, so it spreads out.
-    q.x = c.x + (q.x - c.x) / (1.0 + ${FLARE.toFixed(3)} * s * s);
+    q.x = c.x + (q.x - c.x) / (1.0 + uFlare * s * s);
 
     // the colours each pulled a little more or less, so its fringes split
     vec2 d = q - p;
-    vec4 r = at(p + d * ${(1 + SPLIT).toFixed(3)});
+    vec4 r = at(p + d * (1.0 + uSplit));
     vec4 g = at(q);
-    vec4 b = at(p + d * ${(1 - SPLIT).toFixed(3)});
+    vec4 b = at(p + d * (1.0 - uSplit));
 
     gl_FragColor = vec4(r.r, g.g, b.b, max(max(r.a, g.a), b.a));
   }
@@ -162,8 +174,8 @@ const gl = {
   styles: new WeakMap<HTMLElement, CSSStyleDeclaration>(),
 };
 
-let wide: MediaQueryList | null = null;
 let reduce: MediaQueryList | null = null;
+let phone: MediaQueryList | null = null;
 
 /** the panel layer's canvas, from ./WorksDetail */
 export function setEdgeCanvas(canvas: HTMLCanvasElement | null) {
@@ -243,6 +255,10 @@ function renderer() {
         uniforms: {
           uScene: { value: gl.target.texture },
           uView: { value: new THREE.Vector2() },
+          uBand: { value: EDGE.band },
+          uPull: { value: EDGE.pull },
+          uFlare: { value: EDGE.flare },
+          uSplit: { value: EDGE.split },
         },
       }),
     );
@@ -343,9 +359,9 @@ function entrance(el: HTMLElement) {
  * was — or the canvas cleared, with no panel out.
  */
 export function drawEdge(medias: EdgeMedia[] | null, y: number) {
-  wide ??= matchMedia("(min-width: 48rem)");
   reduce ??= matchMedia("(prefers-reduced-motion: reduce)");
-  const on = wide.matches && !reduce.matches && !!medias?.length;
+  phone ??= matchMedia("(max-width: 47.99rem)");
+  const on = !reduce.matches && !!medias?.length;
 
   if (medias) for (const m of medias) m.gl = false;
   const r3 = on ? renderer() : gl.renderer;
@@ -374,6 +390,15 @@ export function drawEdge(medias: EdgeMedia[] | null, y: number) {
     gl.h = H;
     gl.dpr = dpr;
   }
+
+  // a phone's dials or the rest's, read each frame so a turn of the screen
+  // past md picks the other set
+  const dials = phone.matches ? EDGE_PHONE : EDGE;
+  const eu = gl.edge.material.uniforms;
+  eu.uBand.value = dials.band;
+  eu.uPull.value = dials.pull;
+  eu.uFlare.value = dials.flare;
+  eu.uSplit.value = dials.split;
 
   for (const entry of gl.entries.values()) entry.mesh.visible = false;
 
