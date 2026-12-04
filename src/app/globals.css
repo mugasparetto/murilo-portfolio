@@ -25,6 +25,15 @@
 @theme {
   --font-sans: "Monument Normal", system-ui, sans-serif;
   --font-display: "Monument Extended", sans-serif;
+
+  /*
+   * `md` runs 768–1032 inclusive, so `lg` starts at 1033px (64.5625rem) rather
+   * than Tailwind's 1024. Kept in rem like the other defaults so the variants
+   * still sort. The raw `64.5625rem` queries below, in BREAKPOINTS
+   * (hooks/breakpoints.tsx), in LG_QUERY (AboutContent) and in flightPace.ts
+   * all repeat this value — a media query can't read a custom property.
+   */
+  --breakpoint-lg: 64.5625rem;
 }
 
 /*
@@ -50,8 +59,8 @@
  *
  * NB `max-height` is inclusive, so these are `<=` where the names read `<`.
  */
-@custom-variant short (@media (min-width: 64rem) and (max-height: 50rem));
-@custom-variant shorter (@media (min-width: 64rem) and (max-height: 40rem));
+@custom-variant short (@media (min-width: 64.5625rem) and (max-height: 50rem));
+@custom-variant shorter (@media (min-width: 64.5625rem) and (max-height: 40rem));
 
 /*
  * The viewport height as a plain number of px, and the one width that needs it.
@@ -300,7 +309,7 @@ body {
   }
 }
 
-@media (min-width: 64rem) {
+@media (min-width: 64.5625rem) {
   .detail-frame {
     --edge: 8.5cqw;
   }
@@ -554,7 +563,7 @@ body {
 }
 
 @supports (animation-timeline: scroll()) {
-  @media (min-width: 64rem) {
+  @media (min-width: 64.5625rem) {
     /*
      * The attribute is set by script once the section's top has been measured
      * into `--about-top`, never in the markup — without that figure the ranges

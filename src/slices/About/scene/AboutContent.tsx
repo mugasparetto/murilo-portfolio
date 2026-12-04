@@ -201,7 +201,8 @@ const CARD_STEP_VH = 6.1;
  * *width* is a share of its 1519, handed to it by the column
  * (`lg:left-[64.2%] lg:right-[3.1%]`, so 32.7vw). On the frame the two agree
  * and the card is the wide band the design draws. On a portrait tablet they do
- * not: 1024x1366 clears `lg` by a hair, so the column collapses to 335px while
+ * not: one just past `lg` (1033 wide, 1366 tall — `lg` starts at 1033 here,
+ * so a 1024x1366 iPad Pro now stays in `md`) gets a column of about 338px while
  * the height holds at 273 — a card very nearly square, with a header 6.1vh of
  * a much taller screen and an icon two thirds of the card's width sitting on
  * top of the blurb.
@@ -210,7 +211,7 @@ const CARD_STEP_VH = 6.1;
  * width instead of its height, 1519:947 making 1vh worth 0.6234vw — and a
  * floor in `rem`, because the type inside them does not scale with either: the
  * header sets 16px and the blurb up to six lines of 11px, and a card taken
- * down to the pure ratio at 1024 would have nowhere to put them. The ceiling
+ * down to the pure ratio at 1033 would have nowhere to put them. The ceiling
  * is what the design asks for and the floor is what the copy needs; the `vh`
  * figure still wins whenever it is the smallest of the three, so a wide window
  * is never handed a card the shape of a narrow one.
@@ -768,6 +769,23 @@ const stackFitsVh = (count: number) =>
 const NAV_CLEAR_SM = "calc(max(var(--block-inset), 1.5rem) + 3rem + 1.25rem)";
 
 /**
+ * How far the section's foot is pulled up into the last block, below `lg`.
+ *
+ * The foot is what the Works flight is timed off (see ./aboutExit and the
+ * Works section's overlap), and below `lg` the column ends right on it — so on
+ * the frame the tunnel took over, the stats sat in the top quarter of the
+ * screen with three quarters of empty grid under them before the wall's title
+ * could rise in. Ending the box this much higher than its content starts the
+ * flight that much sooner, with the stats still half way down the screen, and
+ * they ride on up over the throat as the title comes in under them.
+ *
+ * A negative margin on the last block, not a shorter section: the section is a
+ * flex column below `lg`, so the margin comes off its height rather than
+ * collapsing through it, and the block's own room under the boxes stays theirs.
+ */
+const FOOT_PULL_SM = "35vh";
+
+/**
  * The scroll offsets stat box `i`'s arrival runs between, as CSS lengths — the
  * same shape as {@link cardRangeVh}, off the same measured `--about-top`, and
  * for the same reason: a scroll progress timeline is the document's, so its
@@ -1228,7 +1246,7 @@ const REVEAL_ROOT_MARGIN = {
 const REVEAL_THRESHOLD = 0;
 
 /** `lg`, as BREAKPOINTS has it — the width the layer changes shape at. */
-const LG_QUERY = "(min-width: 64rem)";
+const LG_QUERY = "(min-width: 64.5625rem)";
 
 /**
  * The elements the reveal writes to. An object rather than five positional
@@ -2737,12 +2755,13 @@ export default function AboutContent({
           style={
             {
               "--nav-clear-sm": NAV_CLEAR_SM,
+              "--foot-pull-sm": FOOT_PULL_SM,
               "--stats-run-out": STATS_RUN_OUT,
             } as CSSProperties
           }
           className={
             rightColumn +
-            " lg:bottom-(--stats-run-out) pb-(--nav-clear-sm) pt-8 lg:pt-0 lg:pb-0"
+            " lg:bottom-(--stats-run-out) pb-(--nav-clear-sm) -mb-(--foot-pull-sm) pt-8 lg:pt-0 lg:pb-0 lg:mb-0"
           }
         >
           <ul
@@ -2809,7 +2828,7 @@ export default function AboutContent({
       {numbers.length === 0 && skills.length > 0 && (
         <div
           aria-hidden
-          style={{ height: NAV_CLEAR_SM }}
+          style={{ height: NAV_CLEAR_SM, marginBottom: `-${FOOT_PULL_SM}` }}
           className="lg:hidden"
         />
       )}

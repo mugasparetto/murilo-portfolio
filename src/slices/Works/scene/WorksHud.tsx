@@ -13,6 +13,7 @@ import {
   publishHudStage,
   useHud,
 } from "./hud";
+import { useCompactFlight } from "./flightPace";
 import { useDetail } from "./workDetail";
 import { flyToWorks } from "./worksScroll";
 
@@ -93,8 +94,9 @@ export default function WorksHud({ titles }: { titles: string[] }) {
   // end, for the pool. The rail stays the width it is, so more works put the
   // ticks closer together. Each stop is where its tick sits along the rail,
   // `x`, and the section progress clicking it sends the page to, `t`.
+  const compact = useCompactFlight();
   const { ticks, stops } = useMemo(() => {
-    const L = hudLayout(total);
+    const L = hudLayout(total, compact);
 
     return {
       ticks: L.ticks,
@@ -103,7 +105,7 @@ export default function WorksHud({ titles }: { titles: string[] }) {
         { x: 1, t: L.poolT },
       ],
     };
-  }, [total]);
+  }, [total, compact]);
 
   const flyTo = useCallback((t: number) => flyToWorks(lenis, t), [lenis]);
 

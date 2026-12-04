@@ -33,6 +33,9 @@ import { makeTitleMaterial } from "../scene-core/tunnelShader";
  * ../scene-core/titleSheet for how the sheet follows the wall, and the title
  * shader in ../scene-core/tunnelShader for how one line of type becomes the
  * whole block.
+ *
+ * Below `lg` it is set as a column instead, solid, without the echoes — see
+ * {@link STACK_GAP}.
  */
 
 /** what the block says — the same word the nav links to this section with */
@@ -46,6 +49,33 @@ const NOMINAL = 400;
 
 /** texture width in texels; the height is one line of type */
 const TEX_W = 2048;
+
+/**
+ * Below `lg` the word is set as a column, one letter a line, and printed solid
+ * with no echoes: on a narrow screen one line of it is a sliver across the
+ * throat, and the stack fills the wall it has instead.
+ *
+ * Lines are spaced the way the hero name's stacked lines are, and each letter
+ * is centred on the widest. The texture is the column's height long, so its
+ * long side gets the texels.
+ */
+const STACK_GAP = 0.2;
+const STACK_TEX = 4096;
+
+/**
+ * The column's widest letter, as a share of the screen's width. Narrower than
+ * the line's block: at the line's fill the W alone came close to the screen's
+ * height on a landscape tablet, and the column ran on for screens after it.
+ */
+const STACK_FILL = 0.7;
+
+/**
+ * {@link TOP} for the column: next to nothing past the curl, so the W starts
+ * rising in on the frame the flight takes over. The margin `TOP` keeps is for
+ * the pointer sway, and below `lg` there is little of it — none at all below
+ * `md`, a tablet's from `md` up.
+ */
+const STACK_TOP = 20;
 
 /**
  * The hero name's echoes, unchanged — see `ECHOES` in ../../Hero/scene/Name.
@@ -119,6 +149,13 @@ type TitleArt = {
   capShare: number;
   /** texture v at the top of the caps, and texture v per cap height */
   line: [number, number];
+  /**
+   * Set as a column: "cap height" above is then the whole column's, top of
+   * the first letter to the foot of the last, and the block has no echoes.
+   */
+  stacked: boolean;
+  /** the clear border, in those same units */
+  pad: number;
 };
 
 /**
@@ -212,6 +249,98 @@ async function drawTitle(text: string, anisotropy: number) {
     inkShare: inkW / nomW,
     capShare: cap / nomW,
     line: [pad / texH, cap / texH],
+    stacked: false,
+    pad: PAD,
+  } satisfies TitleArt;
+}
+
+/**
+ * The word as a column, solid only — the red channel; the green is left empty,
+ * since there are no echoes to print from it. Same conventions as
+ * {@link drawTitle} otherwise, with the column standing in for the line.
+ */
+async function drawStack(text: string, anisotropy: number, maxTex: number) {
+  const font = `${FONT_WEIGHT} ${NOMINAL}px ${FONT_FAMILY}`;
+
+  if (document.fonts && !document.fonts.check(font, text)) {
+    await document.fonts.load(font, text).catch(() => undefined);
+  }
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return null;
+
+  ctx.font = font;
+
+  const letters = Array.from(text).map((ch) => {
+    const m = ctx.measureText(ch);
+    return {
+      ch,
+      left: m.actualBoundingBoxLeft,
+      w: m.actualBoundingBoxLeft + m.actualBoundingBoxRight,
+    };
+  });
+
+  // one cap height for every line, off the whole word, so the pitch is even
+  const cap = ctx.measureText(text).actualBoundingBoxAscent;
+  const inkW = Math.max(...letters.map((l) => l.w));
+  if (!(inkW > 0 && cap > 0)) return null;
+
+  const pitch = cap * (1 + STACK_GAP);
+  const colH = cap + pitch * (letters.length - 1);
+
+  const pad = cap * PAD;
+  const nomW = inkW + 2 * pad;
+  const nomH = colH + 2 * pad;
+
+  const k = Math.min(STACK_TEX, maxTex) / Math.max(nomW, nomH);
+  const w = Math.ceil(nomW * k);
+  const h = Math.ceil(nomH * k);
+
+  canvas.width = w;
+  canvas.height = h;
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.scale(k, k);
+  ctx.font = font;
+  ctx.fillStyle = "#f00";
+
+  letters.forEach((l, i) => {
+    const x = pad + (inkW - l.w) / 2 + l.left;
+    ctx.fillText(l.ch, x, pad + cap + i * pitch);
+  });
+
+  const rgba = ctx.getImageData(0, 0, w, h).data;
+  const rg = new Uint8Array(w * h * 2);
+
+  for (let i = 0, j = 0; i < rgba.length; i += 4, j += 2) rg[j] = rgba[i];
+
+  const texture = new THREE.DataTexture(
+    rg,
+    w,
+    h,
+    THREE.RGFormat,
+    THREE.UnsignedByteType,
+  );
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.anisotropy = anisotropy;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
+
+  const texW = w / k;
+  const texH = h / k;
+
+  return {
+    texture,
+    inkShare: inkW / texW,
+    capShare: colH / texW,
+    line: [pad / texH, colH / texH],
+    stacked: true,
+    pad: pad / colH,
   } satisfies TitleArt;
 }
 
@@ -248,6 +377,8 @@ function titleTable(count: number) {
  * uniforms, with the shader program shared.
  */
 function buildSheet(art: TitleArt, width: number, works: number) {
+  if (art.stacked) return buildStack(art, width, works);
+
   const sheetW = width / art.inkShare;
   const capW = sheetW * art.capShare;
 
@@ -297,6 +428,45 @@ function buildSheet(art: TitleArt, width: number, works: number) {
   return { geometry, material };
 }
 
+/**
+ * The column: the widest letter {@link STACK_FILL} of the screen wide, unless
+ * that makes the column longer than the wake used to reach — then narrower, so
+ * it still ends in the throat rather than running on up the tube.
+ */
+function buildStack(art: TitleArt, width: number, works: number) {
+  const colH = Math.min(
+    (width / art.inkShare) * art.capShare,
+    WAKE_END - STACK_TOP,
+  );
+  const sheetW = colH / art.capShare;
+
+  const top = -art.pad;
+  const bottom = 1 + art.pad;
+
+  const geometry = wallSheet(tunnelPath(works), titleTable(works), {
+    top: STACK_TOP + top * colH,
+    width: sheetW,
+    height: (bottom - top) * colH,
+    cols: COLS,
+    rows: ROWS,
+    inset: INSET,
+  });
+
+  const material = makeTitleMaterial({
+    map: art.texture,
+    line: art.line,
+    span: [top, bottom - top],
+    fill: FILL,
+    stroke: 0,
+    slop: 0,
+    echoes: ECHOES.map(() => [0, 0, 0]),
+    wake: [0, 1, 0],
+    taper: WAKE_TAPER,
+  });
+
+  return { geometry, material };
+}
+
 export default function WorksTitle({ count }: { count: number }) {
   const size = useThree((s) => s.size);
   const gl = useThree((s) => s.gl);
@@ -305,12 +475,18 @@ export default function WorksTitle({ count }: { count: number }) {
 
   const [art, setArt] = useState<TitleArt | null>(null);
   const anisotropy = gl.capabilities.getMaxAnisotropy();
+  const maxTex = gl.capabilities.maxTextureSize;
+  const stacked = !up.lg;
 
   useEffect(() => {
     let alive = true;
     let drawn: TitleArt | null = null;
 
-    drawTitle(TEXT, anisotropy).then((next) => {
+    const draw = stacked
+      ? drawStack(TEXT, anisotropy, maxTex)
+      : drawTitle(TEXT, anisotropy);
+
+    draw.then((next) => {
       if (!next) return;
       drawn = next;
 
@@ -322,7 +498,7 @@ export default function WorksTitle({ count }: { count: number }) {
       alive = false;
       drawn?.texture.dispose();
     };
-  }, [anisotropy]);
+  }, [anisotropy, maxTex, stacked]);
 
   /**
    * As wide as the other two sections' blocks: the same share of the viewport,
@@ -338,9 +514,10 @@ export default function WorksTitle({ count }: { count: number }) {
       size.width / Math.max(1, size.height),
       WALL_Z,
     );
+    if (stacked) return frame.width * STACK_FILL;
     const share = titleWidth(size.width, up.md) / Math.max(1, size.width);
     return frame.width * share * 0.97;
-  }, [camera.fov, size.width, size.height, up.md]);
+  }, [camera.fov, size.width, size.height, up.md, stacked]);
 
   const sheet = useMemo(
     () => (art ? buildSheet(art, width, count) : null),

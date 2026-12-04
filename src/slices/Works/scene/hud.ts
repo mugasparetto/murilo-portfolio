@@ -12,6 +12,7 @@ import {
   wallCell,
   worksSectionVh,
 } from "../scene-core/presets";
+import { compactFlight } from "./flightPace";
 
 /**
  * The handle between the Works HUD's markup and the frame loop that drives it.
@@ -128,8 +129,11 @@ type HudLayout = {
   knotX: number[];
 };
 
-/** keyed by work count, like the path it is read off */
-const layouts = new Map<number, HudLayout>();
+/**
+ * keyed by work count, like the path it is read off, and by which launch the
+ * flight flies — see ./flightPace
+ */
+const layouts = new Map<string, HudLayout>();
 
 /**
  * Worked out once per work count from the compiled path, which is kept per
@@ -164,8 +168,12 @@ const layouts = new Map<number, HudLayout>();
  * By then the HUD has gone, so nothing is left on screen for the cursor to
  * disagree with. It is not a work, so the counter does not count it.
  */
-export function hudLayout(count: number): HudLayout {
-  const hit = layouts.get(count);
+export function hudLayout(
+  count: number,
+  compact = compactFlight(),
+): HudLayout {
+  const key = `${count}|${compact}`;
+  const hit = layouts.get(key);
   if (hit) return hit;
 
   const path = tunnelPath(count);
@@ -178,14 +186,14 @@ export function hudLayout(count: number): HudLayout {
     // it is only ever asked forwards, so bisect it
     for (let i = 0; i < 40; i++) {
       const mid = (lo + hi) / 2;
-      if (flightDistance(count, mid) < s) lo = mid;
+      if (flightDistance(count, mid, compact) < s) lo = mid;
       else hi = mid;
     }
 
     return lo;
   };
 
-  const flightVh = Math.max(1, worksSectionVh(count) - 100);
+  const flightVh = Math.max(1, worksSectionVh(count, compact) - 100);
 
   const revealS = curl ? curl.s0 : path.travelA;
   const revealT = progressAt(revealS);
@@ -264,7 +272,7 @@ export function hudLayout(count: number): HudLayout {
     knotX,
   };
 
-  layouts.set(count, layout);
+  layouts.set(key, layout);
   return layout;
 }
 

@@ -6,6 +6,7 @@ import { SliceComponentProps } from "@prismicio/react";
 
 import { useSceneRegistry } from "@/app/hooks/SceneRegistry";
 
+import { useCompactFlight } from "./scene/flightPace";
 import Scene from "./scene/Scene";
 import { linkedWorks, workImages, workTitle } from "./scene/works";
 import WorksDetail from "./scene/WorksDetail";
@@ -79,7 +80,14 @@ const Works: FC<WorksProps> = ({ slice }) => {
    * nor adding a work can quietly change the pace of the whole thing: a longer
    * tunnel takes more page, exactly as much more as it added.
    */
-  const heightVh = useMemo(() => worksSectionVh(count), [count]);
+  //
+  // Longer below `lg`, where the flight holds the page's pace over the throat —
+  // see ./scene/flightPace.
+  const compact = useCompactFlight();
+  const heightVh = useMemo(
+    () => worksSectionVh(count, compact),
+    [count, compact],
+  );
 
   /**
    * How far the section starts above the About section's foot — whole cells of
@@ -110,10 +118,10 @@ const Works: FC<WorksProps> = ({ slice }) => {
   useEffect(() => {
     publishWorksFlight(
       heightVh - 100,
-      wallHandoverVh(count),
-      hudLayout(count).revealT,
+      wallHandoverVh(count, compact),
+      hudLayout(count, compact).revealT,
     );
-  }, [count, heightVh]);
+  }, [count, compact, heightVh]);
 
   // Drawn while the section is anywhere near the viewport, hidden once it is a
   // long way off — the same margin the other two sections use, so a section
