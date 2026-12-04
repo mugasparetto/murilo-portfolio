@@ -163,7 +163,7 @@ export const POSTER_SLOTS: readonly PosterSlot[] = [
     along: 11,
     around: 6,
     lift: 2,
-    gap: 15,
+    gap: 13,
     second: { side: "floor", along: 6, around: 5, lift: -1.5, ahead: 4 },
   },
   {
@@ -171,7 +171,7 @@ export const POSTER_SLOTS: readonly PosterSlot[] = [
     along: 9,
     around: 7,
     lift: -1.5,
-    gap: 15,
+    gap: 12,
     second: { side: "ceiling", along: 7, around: 6, ahead: 0, lift: 1.5 },
   },
 ];
