@@ -4,8 +4,15 @@ import { RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { SceneParams } from "../scene-core/params";
-import { terrainFragment, terrainVertex } from "../scene-core/terrainShader";
+import {
+  terrainCurtainFragment,
+  terrainCurtainVertex,
+  terrainFragment,
+  terrainVertex,
+} from "../scene-core/terrainShader";
 import { TERRAIN_GRID } from "../scene-core/gridShader";
+import { CLIP_Z, terrainCutUniforms } from "../scene-core/terrainField";
+import { sectionOnScreen } from "@/app/helpers/sectionVisibility";
 import type { DoorProjection } from "../scene-core/doorProjection";
 import type { DoorImage } from "../scene-core/doorImage";
 
@@ -21,6 +28,57 @@ type Props = {
 /** grid cells across one tile, on both axes — shared with <Steps /> */
 const GRID = TERRAIN_GRID;
 
+/**
+ * How far behind the cut the cut face is drawn: clear of the About backdrop,
+ * 10 units behind {@link CLIP_Z}, so the backdrop covers it wherever the two
+ * overlap. See `terrainCurtainVertex`.
+ */
+const CURTAIN_BEHIND = 20;
+
+/** how far the cut face hangs below the cut, past the bottom of any screen */
+const CURTAIN_DROP = 6000;
+
+/**
+ * The cut face's strip: for each of `cells` cells, a column point and a
+ * diagonal point along the top, then one more column at the right end, each
+ * with a twin below. The positions are all worked out in the shader, which
+ * only needs to know which point is which.
+ */
+function curtainGeometry(cells: number) {
+  const top = 2 * cells + 1;
+  const aCell = new Float32Array(top * 2);
+  const aKind = new Float32Array(top * 2);
+  const aBottom = new Float32Array(top * 2);
+
+  for (let j = 0; j < top; j++) {
+    for (let b = 0; b < 2; b++) {
+      const v = j * 2 + b;
+      aCell[v] = Math.floor(j / 2);
+      aKind[v] = j % 2;
+      aBottom[v] = b;
+    }
+  }
+
+  const index: number[] = [];
+  for (let j = 0; j < top - 1; j++) {
+    const a = j * 2;
+    const c = (j + 1) * 2;
+    index.push(a, a + 1, c, c, a + 1, c + 1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  // unused by the shader, but three draws by its count
+  geo.setAttribute(
+    "position",
+    new THREE.BufferAttribute(new Float32Array(top * 2 * 3), 3),
+  );
+  geo.setAttribute("aCell", new THREE.BufferAttribute(aCell, 1));
+  geo.setAttribute("aKind", new THREE.BufferAttribute(aKind, 1));
+  geo.setAttribute("aBottom", new THREE.BufferAttribute(aBottom, 1));
+  geo.setIndex(index);
+  return geo;
+}
+
 export default function Terrain({
   params,
   doorImage,
@@ -31,7 +89,7 @@ export default function Terrain({
   const { gl } = useThree();
 
   // geometry rebuild when w/h/scl changes
-  const { geometry, rowStep } = useMemo(() => {
+  const { geometry, rowStep, colStep, curtain } = useMemo(() => {
     const cols = Math.max(2, Math.floor(params.w / params.scl));
     const rows = Math.max(2, Math.floor(params.h / params.scl));
 
@@ -40,10 +98,17 @@ export default function Terrain({
 
     // spacing between two vertex rows — the only distance the tile ring can be
     // shifted by and still land on its own lattice
-    return { geometry: geo, rowStep: params.h / (rows - 1) };
+    return {
+      geometry: geo,
+      rowStep: params.h / (rows - 1),
+      colStep: params.w / (cols - 1),
+      curtain: curtainGeometry(cols - 1),
+    };
   }, [params.w, params.h, params.scl]);
 
   const materialRef = useRef<THREE.ShaderMaterial | null>(null);
+  const curtainRef = useRef<THREE.Mesh>(null);
+  const curtainMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
 
   useEffect(() => {
     const mat = new THREE.ShaderMaterial({
@@ -51,43 +116,21 @@ export default function Terrain({
       depthWrite: false,
       side: THREE.DoubleSide,
       uniforms: {
-        uClipZ: { value: 2200 },
+        // The height field's uniforms are shared objects: the About grid reads
+        // them to run its columns up to this terrain's cut. Written below,
+        // every frame, like the rest.
+        ...terrainCutUniforms,
 
-        uDiff: { value: params.diff },
-        uXYScale: { value: params.xyScale },
-        uScroll: { value: 0 },
         uGridScroll: { value: 0 },
         uTileLength: { value: params.h },
         uGrid: { value: GRID },
 
-        uWidth: { value: params.w },
         uEdgePower: { value: params.edgePower },
         uEdgePad: { value: params.edgePad },
-        uEdgeStrength: { value: params.edgeStrength },
 
         uLineWidth: { value: params.lineWidth },
         uLineColor: { value: new THREE.Color(0xe8e8e0) },
         uFillColor: { value: new THREE.Color(0x000000) },
-
-        uBowlStrength: { value: params.bowlStrength },
-        uBowlPower: { value: params.bowlPower },
-        uNoiseEdgeStart: { value: params.noiseEdgeStart },
-        uNoiseEdgeEnd: { value: 1.0 },
-        uNoiseEdgePower: { value: params.noiseEdgePower },
-
-        uLacunarity: { value: params.noiseLacunarity },
-        uGain: { value: params.noiseGain },
-        uWarpStrength: { value: params.noiseWarpStrength },
-
-        uClusterScale: { value: params.clusterScale },
-        uClusterThreshold: { value: params.clusterThreshold },
-        uClusterSoftness: { value: params.clusterSoftness },
-        uClusterStrength: { value: params.clusterStrength },
-
-        uHeightFalloffNearZ: { value: params.heightFalloffNearZ },
-        uHeightFalloffFarZ: { value: params.heightFalloffFarZ },
-        uHeightFalloffPower: { value: params.heightFalloffPower },
-        uHeightFalloffMin: { value: params.heightFalloffMin },
 
         uMaskNearZ: { value: params.maskNearZ },
         uMaskFarZ: { value: params.maskFarZ },
@@ -134,9 +177,28 @@ export default function Terrain({
 
     materialRef.current = mat;
 
+    // The cut face reads the very same uniform objects, so whatever moves the
+    // ground this frame moves its cut with it.
+    const curtainMat = new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      uniforms: {
+        ...terrainCutUniforms,
+        uFillColor: mat.uniforms.uFillColor,
+        uCurtainZ: { value: CLIP_Z - CURTAIN_BEHIND },
+        uCurtainDrop: { value: CURTAIN_DROP },
+      },
+      vertexShader: terrainCurtainVertex,
+      fragmentShader: terrainCurtainFragment,
+    });
+
+    curtainMaterialRef.current = curtainMat;
+    if (curtainRef.current) curtainRef.current.material = curtainMat;
+
     return () => {
       materialRef.current = null;
+      curtainMaterialRef.current = null;
       mat.dispose();
+      curtainMat.dispose();
     };
     // create once
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -145,8 +207,9 @@ export default function Terrain({
   useEffect(() => {
     return () => {
       geometry.dispose();
+      curtain.dispose();
     };
-  }, [geometry]);
+  }, [geometry, curtain]);
 
   const tileLength = params.h;
   const scrollZ = useRef(0);
@@ -246,18 +309,37 @@ export default function Terrain({
       const m = children[i] as THREE.Mesh;
       m.position.z = -i * tileLength + shift;
     }
+
+    const cut = terrainCutUniforms;
+    cut.uRowShift.value = shift;
+    cut.uRowStep.value = rowStep;
+    cut.uColStep.value = colStep;
+    // the hero group's drop, which phones take further than desktops
+    cut.uCutOrigin.value = group.current.parent?.matrixWorld.elements[13] ?? 0;
+    cut.uCutLive.value = sectionOnScreen("scene-hero") ? 1 : 0;
   });
 
   return (
-    <group ref={group}>
-      {Array.from({ length: tiles }).map((_, i) => (
-        <mesh
-          key={i}
-          geometry={geometry}
-          material={materialRef.current ?? undefined}
-          position={[0, 0, -i * params.h]}
-        />
-      ))}
-    </group>
+    <>
+      <group ref={group}>
+        {Array.from({ length: tiles }).map((_, i) => (
+          <mesh
+            key={i}
+            geometry={geometry}
+            material={materialRef.current ?? undefined}
+            position={[0, 0, -i * params.h]}
+          />
+        ))}
+      </group>
+
+      {/* the cut face — see terrainCurtainVertex. Its vertices are all placed
+          in the shader, so the bounds three would cull by mean nothing. */}
+      <mesh
+        ref={curtainRef}
+        geometry={curtain}
+        material={curtainMaterialRef.current ?? undefined}
+        frustumCulled={false}
+      />
+    </>
   );
 }

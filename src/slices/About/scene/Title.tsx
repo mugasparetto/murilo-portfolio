@@ -7,7 +7,7 @@ import { Text } from "@react-three/drei";
 
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { ABOUT_POSE, poseFrame } from "@/app/components/poses";
-import { blockFill } from "@/slices/Hero/scene/Name";
+import { titleWidth } from "@/slices/Hero/scene/Name";
 
 /**
  * The section title: solid caps with stroked echoes trailing under them — the
@@ -23,7 +23,7 @@ import { blockFill } from "@/slices/Hero/scene/Name";
  * and the parallax sways it along with the backdrop it belongs to.
  *
  * That leaves one problem: the side margins are a *screen* measurement —
- * {@link blockFill} of the viewport width across — and a mesh has no viewport.
+ * {@link titleWidth} of the viewport width across — and a mesh has no viewport.
  * The bridge is {@link ABOUT_POSE}: the scroll rig comes to rest there and
  * holds it for the whole section, so projecting that frustum at the block's
  * depth turns the viewport edges into plain world coordinates. Done once per
@@ -170,7 +170,9 @@ export default function Title({ text = "ABOUT" }: { text?: string }) {
 
   // world units per NOMINAL unit: whatever makes the ink span its share of the
   // frustum. Uniform, so every offset below can stay in cap heights.
-  const scale = metrics ? (frame.width * blockFill(up.md)) / metrics.inkW : 1;
+  // the share is taken in CSS px so the 1920px cap holds here too
+  const share = titleWidth(size.width, up.md) / Math.max(1, size.width);
+  const scale = metrics ? (frame.width * share) / metrics.inkW : 1;
   const cap = metrics?.cap ?? 0;
 
   return (

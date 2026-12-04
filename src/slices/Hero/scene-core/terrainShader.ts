@@ -3,158 +3,14 @@ import {
   doorReflectUniforms,
 } from "./reflectionShader";
 import { gridFunctions } from "./gridShader";
+import { terrainCutChunk, terrainField } from "./terrainField";
 
 export const terrainVertex = /* glsl */ `
   varying vec2 vGridUv;
   varying float vWorldZ;
   varying vec3 vWorldPos;
 
-  uniform float uDiff;
-  uniform float uXYScale;
-
-  // How far the field has travelled toward the camera, in world units. Fed by
-  // the same accumulator that positions the tiles, so the two can never drift
-  // apart -- deriving it from uTime * speed here would jump the whole terrain
-  // the moment either speed is tweaked in the GUI.
-  uniform float uScroll;
-  // uScroll wrapped to one grid cell: the line pattern repeats every cell, so
-  // dropping whole cells is invisible and keeps the coordinate small.
-  uniform float uGridScroll;
-  uniform float uTileLength;
-
-  uniform float uWidth;
-  uniform float uEdgeStrength;
-
-  uniform float uBowlStrength;
-  uniform float uBowlPower;
-  uniform float uNoiseEdgeStart;
-  uniform float uNoiseEdgeEnd;
-  uniform float uNoiseEdgePower;
-
-  // fbm / domain-warp controls
-  uniform float uLacunarity;
-  uniform float uGain;
-  uniform float uWarpStrength;
-
-  // low-frequency mask that breaks the border ridge into separate clusters
-  uniform float uClusterScale;
-  uniform float uClusterThreshold;
-  uniform float uClusterSoftness;
-  uniform float uClusterStrength;
-
-  // depth-based height falloff: taller near the camera, lower far away
-  uniform float uHeightFalloffNearZ;
-  uniform float uHeightFalloffFarZ;
-  uniform float uHeightFalloffPower;
-  uniform float uHeightFalloffMin;
-
-  vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
-  vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
-  vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
-
-  float snoise(vec2 v) {
-    const vec4 C = vec4(
-      0.211324865405187,
-      0.366025403784439,
-     -0.577350269189626,
-      0.024390243902439
-    );
-
-    vec2 i = floor(v + dot(v, C.yy));
-    vec2 x0 = v - i + dot(i, C.xx);
-
-    vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-    vec4 x12 = x0.xyxy + C.xxzz;
-    x12.xy -= i1;
-
-    i = mod289(i);
-    vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
-
-    vec3 m = max(
-      0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)),
-      0.0
-    );
-    m = m * m;
-    m = m * m;
-
-    vec3 x = 2.0 * fract(p * C.www) - 1.0;
-    vec3 h = abs(x) - 0.5;
-    vec3 ox = floor(x + 0.5);
-    vec3 a0 = x - ox;
-
-    m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
-
-    vec3 g;
-    g.x = a0.x * x0.x + h.x * x0.y;
-    g.y = a0.y * x12.x + h.y * x12.y;
-    g.z = a0.z * x12.z + h.z * x12.w;
-
-    return 130.0 * dot(m, g);
-  }
-
-  // Sum of 4 octaves (gain 0.5, lacunarity 2) is layered, low-frequency-
-  // dominant noise -- this alone is already much smoother than a single
-  // raw snoise() call, which is what was producing the chaotic spikes.
-  float fbm(vec2 p) {
-    float sum = 0.0;
-    float amp = 0.5;
-    float freq = 1.0;
-    for (int i = 0; i < 4; i++) {
-      sum += amp * snoise(p * freq);
-      freq *= uLacunarity;
-      amp *= uGain;
-    }
-    return sum;
-  }
-
-  // Domain warping: use noise to offset the *input* of another noise call.
-  // This is what turns generic bumps into the smooth, flowing, dune-like
-  // ridges you see in the reference -- the ridge lines curve and drift
-  // instead of looking like random scattered peaks.
-  float warpedFbm(vec2 p) {
-    vec2 q = vec2(
-      fbm(p + vec2(0.0, 0.0)),
-      fbm(p + vec2(5.2, 1.3))
-    );
-    vec2 r = p + uWarpStrength * q;
-    return fbm(r);
-  }
-
-  float normX(float x) {
-    return clamp(abs(x) / (uWidth * 0.5), 0.0, 1.0);
-  }
-
-  float bowlProfile(float x01) {
-    return pow(x01, uBowlPower);
-  }
-
-  float noiseRamp(float x01) {
-    float r = smoothstep(uNoiseEdgeStart, uNoiseEdgeEnd, x01);
-    return pow(r, uNoiseEdgePower);
-  }
-
-  // Low-frequency 2D noise gating the border ramp into distinct blobs
-  // instead of one unbroken wall. Sampling on signed world.x (not the
-  // symmetric x01 used above) means the left and right sides land on
-  // unrelated parts of the noise field, so their clusters don't mirror
-  // each other -- each side gets its own independent layout.
-  float clusterMask(vec2 worldXZ) {
-    float c = snoise(worldXZ * uClusterScale);
-    return smoothstep(
-      uClusterThreshold - uClusterSoftness,
-      uClusterThreshold + uClusterSoftness,
-      c
-    );
-  }
-
-  // 1 near uHeightFalloffNearZ (close to camera), fading to
-  // uHeightFalloffMin by uHeightFalloffFarZ (far into the distance).
-  float heightFalloff(float worldZ) {
-    float t = smoothstep(uHeightFalloffNearZ, uHeightFalloffFarZ, worldZ);
-    float f = pow(1.0 - t, uHeightFalloffPower);
-    return mix(uHeightFalloffMin, 1.0, f);
-  }
-
+${terrainField}
   void main() {
     vec3 pos = position;
 
@@ -199,6 +55,68 @@ export const terrainVertex = /* glsl */ `
     vWorldPos = (modelMatrix * vec4(pos, 1.0)).xyz;
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+  }
+`;
+
+/**
+ * The terrain's cut face, filled in.
+ *
+ * The terrain is discarded in front of `uClipZ`, so it can't draw over the
+ * About backdrop just behind that depth. That leaves it cut open like a
+ * slice of cake. Where the cut stands higher than the backdrop's top edge, a
+ * ray passing under the cut goes underneath the ground and finds only sky.
+ * That happens out at the sides, where the bowl and the edge ridges lift the
+ * ground: on a wide, short window, a pocket of stars between the ground and the
+ * backdrop during the hand-over to About.
+ *
+ * This is a strip hung from the cut down to `uCurtainDrop` below it. Its top
+ * edge is the cut exactly, as the mesh draws it (see `terrainCutChunk`): two
+ * straight pieces per cell, so a top vertex for each corner of that line.
+ *
+ * - `aKind` 0: on the column at `aCell`'s left edge
+ * - `aKind` 1: where the cut crosses that cell's diagonal
+ *
+ * Both move with the scroll, along with the rows.
+ *
+ * Then the whole strip slides back along the eye rays to `uCurtainZ`, which
+ * keeps its outline on screen but puts it behind the backdrop. The backdrop
+ * still covers it wherever the backdrop is, and it fills only the pockets.
+ */
+export const terrainCurtainVertex = /* glsl */ `
+${terrainCutChunk}
+  attribute float aCell;
+  attribute float aKind;
+  attribute float aBottom;
+
+  uniform float uCurtainZ;
+  uniform float uCurtainDrop;
+
+  void main() {
+    float zFar;
+    float zNear;
+    float f;
+    cutRows(zFar, zNear, f);
+
+    float x0 = -uWidth * 0.5 + aCell * uColStep;
+    vec2 p = aKind < 0.5
+      ? vec2(x0, cutOnColumn(x0, zFar, zNear, f))
+      : cutOnDiagonal(x0, zFar, zNear, f);
+
+    vec4 world = modelMatrix * vec4(p.x, p.y - aBottom * uCurtainDrop, uClipZ, 1.0);
+
+    // back along the eye ray, so it draws where the cut does, behind the backdrop
+    float k = (cameraPosition.z - uCurtainZ) / max(cameraPosition.z - world.z, 1.0);
+    world.xyz = cameraPosition + (world.xyz - cameraPosition) * k;
+
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+
+export const terrainCurtainFragment = /* glsl */ `
+  uniform vec3 uFillColor;
+
+  void main() {
+    gl_FragColor = vec4(uFillColor, 1.0);
   }
 `;
 
