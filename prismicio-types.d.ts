@@ -357,6 +357,16 @@ export interface AboutSliceDefaultPrimarySkillsItem {
    * - **Documentation**: https://prismic.io/docs/fields/text
    */
   description: prismic.KeyTextField;
+
+  /**
+   * Tags field in *About → Default → Primary → Skills*
+   *
+   * - **Field Type**: Text
+   * - **Placeholder**: Comma-separated, e.g. Logo & identity, Guidelines, Art direction
+   * - **API ID Path**: about.default.primary.skills[].tags
+   * - **Documentation**: https://prismic.io/docs/fields/text
+   */
+  tags: prismic.KeyTextField;
 }
 
 /**

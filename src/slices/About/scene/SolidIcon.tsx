@@ -2,19 +2,15 @@
 
 import { useEffect, useMemo, useRef } from "react";
 
-import {
-  SolidKind,
-  SOLID_KINDS,
-  solidWireframe,
-} from "@/app/components/solids";
+import { SolidKind, solidWireframe } from "@/app/components/solids";
 import { aboutOnScreen, onAboutVisibility } from "./aboutVisibility";
 
 /**
- * One of the sky's solids, turning, as an SVG — the tile icon on every row of
- * the About section's skills list.
+ * One of the sky's solids, turning, as an SVG — one per service in the About
+ * section's accordion, and the dodecahedron between its stat cards.
  *
- * It's a drawing rather than a fifth thing on the canvas: this list is DOM on
- * ordinary DOM, and a <Canvas /> per card would mean a WebGL
+ * It's a drawing rather than another thing on the canvas: these are DOM on
+ * ordinary DOM, and a <Canvas /> per row would mean a WebGL
  * context per row for a shape twenty triangles wide. What it draws is the real
  * solid all the same — the vertices come from the same geometries <Sky />
  * builds, so the icon is the sky's cube rather than a cube.
@@ -72,8 +68,21 @@ const fract = (x: number) => x - Math.floor(x);
 const rnd = (i: number, salt: number) =>
   fract(Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453123);
 
-/** The solid on row `i` — down the list, in the order {@link SOLID_KINDS} sets. */
-export const solidForRow = (i: number) => SOLID_KINDS[i % SOLID_KINDS.length];
+/**
+ * The services' solids, in the design's order: four of the five Platonic
+ * solids, one per service, with the fifth — the dodecahedron — kept for the
+ * stat cards. A fifth service starts the list again.
+ */
+const SERVICE_SOLIDS: readonly SolidKind[] = [
+  "tetrahedron",
+  "cube",
+  "octahedron",
+  "icosahedron",
+];
+
+/** The solid on service row `i`. */
+export const solidForRow = (i: number) =>
+  SERVICE_SOLIDS[i % SERVICE_SOLIDS.length];
 
 /* --------------------------------------------------------------------------
    The shared ticker
@@ -232,11 +241,27 @@ type Props = {
   kind: SolidKind;
   /** row index — sets the pose it starts from and the rate it turns at */
   seed?: number;
+  /**
+   * Hold the current pose and leave the ticker. For a solid that is on the
+   * page but can't be seen — one in a closed accordion row. It picks up from
+   * where it stopped: each icon turns by the time it has spent subscribed,
+   * not by the shared ticker's clock.
+   */
+  paused?: boolean;
   className?: string;
 };
 
-export default function SolidIcon({ kind, seed = 0, className }: Props) {
+export default function SolidIcon({
+  kind,
+  seed = 0,
+  paused = false,
+  className,
+}: Props) {
   const path = useRef<SVGPathElement>(null);
+
+  // the time this icon has actually been turning, and the ticker reading it
+  // was last advanced from (-1: not since it last subscribed)
+  const clock = useRef({ turned: 0, last: -1 });
 
   const motion = useMemo(
     () => ({
@@ -269,23 +294,37 @@ export default function SolidIcon({ kind, seed = 0, className }: Props) {
 
   useEffect(() => {
     // whoever asked not to see things move keeps the pose above, and no ticker
+    if (paused) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    return subscribe((t) => {
+    const c = clock.current;
+
+    const unsubscribe = subscribe((t) => {
       const node = path.current;
       if (!node) return;
+
+      // The ticker's clock restarts whenever its loop does (a hidden tab, the
+      // section scrolled away), so a reading below the last one is a restart:
+      // no time has passed for this icon.
+      if (c.last >= 0 && t > c.last) c.turned += t - c.last;
+      c.last = t;
 
       node.setAttribute(
         "d",
         drawSolid(
           kind,
-          motion.phaseX + t * motion.spinX,
-          motion.phaseY + t * motion.spinY,
+          motion.phaseX + c.turned * motion.spinX,
+          motion.phaseY + c.turned * motion.spinY,
           scratch,
         ),
       );
     });
-  }, [kind, motion, scratch]);
+
+    return () => {
+      unsubscribe();
+      c.last = -1;
+    };
+  }, [kind, motion, scratch, paused]);
 
   return (
     <svg
