@@ -288,8 +288,17 @@ export default function Posters({
       p.in = false;
     };
 
+    /**
+     * The work a mouse press began on, or -1. A press and a release over
+     * different things still make a `click` (on their common ancestor), so a
+     * press on the tunnel dragged onto a poster would open it: only a press
+     * and a release on the same work's poster do.
+     */
+    let pressed = -1;
+
     const onDown = (e: PointerEvent) => {
       p.touch = e.pointerType === "touch";
+      if (e.isPrimary) pressed = p.touch ? -1 : state.hovered;
     };
 
     const onClick = (e: MouseEvent) => {
@@ -305,7 +314,9 @@ export default function Posters({
         return;
       }
 
-      if (state.hovered >= 0) go(state.hovered);
+      const from = pressed;
+      pressed = -1;
+      if (state.hovered >= 0 && state.hovered === from) go(state.hovered);
     };
 
     goRef.current = go;
