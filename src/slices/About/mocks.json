@@ -102,6 +102,14 @@
                   "value": "i build identities that hold up everywhere they land — type, motion, and the rules that keep them consistent.",
                   "type": "Text"
                 }
+              ],
+              [
+                "tags",
+                {
+                  "__TYPE__": "FieldContent",
+                  "value": "Logo & identity, Guidelines, Art direction",
+                  "type": "Text"
+                }
               ]
             ]
           },
@@ -121,6 +129,14 @@
                 {
                   "__TYPE__": "FieldContent",
                   "value": "layouts drawn for the browser rather than for a canvas, and specified tightly enough to survive the build.",
+                  "type": "Text"
+                }
+              ],
+              [
+                "tags",
+                {
+                  "__TYPE__": "FieldContent",
+                  "value": "UI / UX, Prototyping, Motion",
                   "type": "Text"
                 }
               ]
@@ -144,6 +160,14 @@
                   "value": "the front end that carries it: typed, fast, and shaped so the design is what ships.",
                   "type": "Text"
                 }
+              ],
+              [
+                "tags",
+                {
+                  "__TYPE__": "FieldContent",
+                  "value": "Next.js, WebGL, Headless CMS",
+                  "type": "Text"
+                }
               ]
             ]
           },
@@ -163,6 +187,14 @@
                 {
                   "__TYPE__": "FieldContent",
                   "value": "the parts that only exist in motion — webgl, scroll, and interfaces that answer back.",
+                  "type": "Text"
+                }
+              ],
+              [
+                "tags",
+                {
+                  "__TYPE__": "FieldContent",
+                  "value": "3D, Interactive, Campaigns",
                   "type": "Text"
                 }
               ]

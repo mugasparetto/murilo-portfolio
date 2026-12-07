@@ -1,21 +1,15 @@
 "use client";
 
-import { CSSProperties, FC, useEffect, useMemo, useRef, useId } from "react";
+import { CSSProperties, FC, useEffect, useRef, useId } from "react";
 import { Content } from "@prismicio/client";
 import { SliceComponentProps } from "@prismicio/react";
-
-import gsap from "gsap";
-import SplitText from "gsap/SplitText";
-import { useGSAP } from "@gsap/react";
 
 import { useSceneRegistry } from "@/app/hooks/SceneRegistry";
 import { blockInset } from "@/slices/Hero/scene/Name";
 
 import Scene, { PLANE_LEAD_MD_VH } from "./scene/Scene";
 import { setAboutOnScreen } from "./scene/aboutVisibility";
-import AboutContent, { sectionVh } from "./scene/AboutContent";
-
-gsap.registerPlugin(useGSAP, SplitText);
+import AboutContent from "./scene/AboutContent";
 
 /**
  * How far the section starts above the hero's foot between `md` and `lg`. See
@@ -36,33 +30,6 @@ const About: FC<AboutProps> = ({ slice }) => {
   const aboutRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const { register, remove, setActive } = useSceneRegistry();
-
-  /**
-   * How much scroll this section is worth.
-   *
-   * A function of what is in it rather than a figure typed here, because from
-   * `lg` up the still half of this section is *pinned*: it is one
-   * `sticky top-0 h-screen` box, so nothing about the section's height is a
-   * measurement of its content — it is purely how much wheel the things that
-   * scroll through it are given to play in. Typed as a class, a fifth skill
-   * added in Prismic would get the same height four of them share, with every
-   * beat shortening to make room. See <AboutContent />, which sizes the cards'
-   * flow gaps off the same figures so the two can't drift.
-   *
-   * Both counts, because both blocks are scrolled in: the cards decide the
-   * bulk of it and the stats the tail they arrive over — a fourth stat box
-   * needs its own scroll as much as a fifth card does.
-   *
-   * Only applied from `lg` up — below it the section is an ordinary column and
-   * its height is whatever the copy needs, so this goes through a custom
-   * property that a `lg:` class picks up rather than straight onto `height`.
-   */
-  const count = slice.primary.skills.length;
-  const stats = slice.primary.numbers.length;
-  const height = useMemo(
-    () => ({ "--about-h": `${sectionVh(count, stats)}vh` }) as CSSProperties,
-    [count, stats],
-  );
 
   // Register scene once
   useEffect(() => {
@@ -142,26 +109,23 @@ const About: FC<AboutProps> = ({ slice }) => {
       id="about"
       data-slice-type={slice.slice_type}
       data-slice-variation={slice.variation}
-      style={{ ...blockInset, ...height, ...LEAD }}
-      // Below `lg` a plain column, and the three blocks fall into it in source
-      // order. From `lg` up a fixed-height block the still half pins inside —
-      // see <AboutContent />, which is the whole composition and returns the
-      // three siblings this positions.
+      style={{ ...blockInset, ...LEAD }}
+      // Below `lg` a plain column; from `lg` up exactly one screen, nothing
+      // pinned and nothing scrolled through — see <AboutContent />, which is
+      // the whole composition and sizes itself.
       //
-      // `blockInset` rides on the section rather than on any one of them, so
-      // all three inherit the same `px-(--block-inset)` the hero's overlays
-      // line up against.
+      // `blockInset` rides on the section so the column inherits the same
+      // `px-(--block-inset)` the hero's overlays line up against.
       //
       // From `md` to `lg` the section is pulled up over the hero's foot. See
       // {@link LEAD}. The hero has nothing in that last stretch of its own
       // to cover, and the canvas takes its events from <main>, so the overlap
       // does not block clicks or drags.
-      className="relative flex flex-col md:-mt-(--about-lead) lg:mt-0 lg:block lg:h-(--about-h)"
+      className="relative md:-mt-(--about-lead) lg:mt-0"
     >
       <AboutContent
         sectionRef={aboutRef}
         title={slice.primary.title}
-        description={slice.primary.description}
         numbers={slice.primary.numbers}
         skills={slice.primary.skills}
       />

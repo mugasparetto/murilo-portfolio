@@ -12,13 +12,13 @@ import { cssVh } from "@/app/helpers/viewport";
  * scroll, and nothing in the frame asks the DOM anything.
  *
  * The section's foot is the one figure the scene needs because it is the one
- * the *column* leaves on. Every pinned block in <AboutContent /> is given a
- * run-out that makes it come unpinned on the same pixel — the moment that foot
- * reaches the fold — and from there the whole composition rides the wheel off
- * the top of the screen. The scene has no sticky and no column to be released
- * from, so it is handed the same instant to leave on instead: read the progress
- * here, move the group by it, and the two halves of the section go together
- * without either having to know how the other is built.
+ * the *column* leaves on. From `lg` up the section is exactly one screen, so
+ * the moment its foot reaches the fold is the moment it fills the screen, and
+ * from there the whole composition rides the wheel off the top. The scene has
+ * no column to scroll with, so it is handed the same instant to leave on
+ * instead: read the progress here, move the group by it, and the two halves of
+ * the section go together without either having to know how the other is
+ * built.
  *
  * Module-scoped, like the other two. There is only ever one About section.
  */
@@ -55,13 +55,11 @@ export function measureAboutExit() {
  *
  * A screen's worth of scroll, because that is exactly what there is — the foot
  * crossing the viewport from bottom to top is the last of the section, and the
- * same stretch the column spends leaving. That is not a coincidence to be kept
- * in step by hand either: a run-out of `100vh - top - height` puts every
- * release at `pageBottom - 100vh` however tall the blocks are, so this window
- * is the column's by construction.
+ * same stretch the column spends leaving.
  *
  * `cssVh` and not `innerHeight`, for the reason the helper gives at length: the
- * run-outs are CSS `vh`, so the moment they fire is in CSS `vh` too, and on iOS
+ * section is a CSS `h-screen` from `lg` up, so the screen it is measured
+ * against has to be CSS `vh` too, and on iOS
  * the two units are an address bar apart. It hands back the whole 100 of them
  * in px — the figure `pxToVh` divides by — so it *is* the screen, with no
  * arithmetic on top. Multiply it and the window grows by that factor while its

@@ -866,8 +866,8 @@ export default function Scene() {
   useFrame((state, delta) => {
     // ── The exit ───────────────────────────────────────────────────────────
     //
-    // The last screen of the section, where <AboutContent /> comes unpinned all
-    // at once and rides the wheel off the top of the page — see ./aboutExit,
+    // The last screen of the section, where <AboutContent /> rides the wheel
+    // off the top of the page — see ./aboutExit,
     // which is where the moment is decided, and {@link exitLift} for how far
     // this goes in that time. Set before the early return below, so the scene
     // still leaves on a frame where the head has not mounted.
@@ -875,8 +875,8 @@ export default function Scene() {
     // Every breakpoint, and the window is the same one at all of them: the last
     // screen before the section's foot leaves the top. Below `lg` that is not
     // the arbitrary choice it might look like, because down there the foot is
-    // the stat boxes plus the clearance under them — so the window opens within
-    // a nav's height of the moment the last box is fully on screen, which is
+    // the meta list plus the clearance under it — so the window opens within
+    // a nav's height of the moment the last block is fully on screen, which is
     // what the composition would ask for if it were asked. It has to be this
     // window and not that moment, though: the tunnel below launches at exactly
     // {@link exitLift} per screen so the background does not change pace on the
@@ -885,8 +885,8 @@ export default function Scene() {
     // there. Cue it earlier and the background is standing still again by then.
     //
     // What differs below `lg` is what moves, not when. Up here the whole scene
-    // goes, head included, because the column has just come unpinned and the
-    // head is part of the composition leaving with it. Down there the head is
+    // goes, head included, because the section is one screen that is now
+    // scrolling away and the head is part of the composition leaving with it. Down there the head is
     // placed *from the column* every frame and the column has been leaving all
     // along, so the head stays welded to its box and the lift is the backdrop
     // and the grid alone — see the placement below, which takes it back off.
