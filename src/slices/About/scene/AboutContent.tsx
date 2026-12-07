@@ -15,6 +15,7 @@ import gsap from "gsap";
 import SplitText from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
 
+import Magnet from "./Magnet";
 import SolidIcon, { solidForRow } from "./SolidIcon";
 import { measureAboutExit, publishAboutExit } from "./aboutExit";
 import { measureFaceSlot, publishFaceSlot } from "./faceSlot";
@@ -62,8 +63,8 @@ type Props = {
  * - top left, the headline;
  * - bottom left, the stat cards: interlocking, each notched towards the
  *   middle of the cluster, with the dodecahedron turning in the gap;
- * - top right, the services, an accordion with one row always open and that
- *   row's solid turning beside its copy;
+ * - top right, the services, an accordion with one row always open, each row
+ *   led by its own small solid, turning;
  * - bottom right, the meta list — where, what time it is there, since when.
  *
  * Every figure is the design frame's own (1906 × 947). Positions are shares of
@@ -356,7 +357,7 @@ function LocalTime() {
 /**
  * The section's entrance, in phases: the headline's words rise out of their
  * masks; the services stack up a row at a time, each rising into place as it
- * fades in, the open one first with its copy and solid settling before the
+ * fades in, the open one first with its copy settling before the
  * next row arrives under it; the cards
  * and the solid rise in together as one block while the numbers count up;
  * and the meta list closes it.
@@ -441,7 +442,7 @@ function useArrival(root: RefObject<HTMLDivElement | null>) {
 
           // — the services, stacking up: each row fades in as it rises a little
           // into its place, one after another. The open row goes first and gets
-          // a beat of its own — its copy and solid settle in it — before the
+          // a beat of its own — its description and tags settle in it — before the
           // next row flies in under it. The list's closing line comes in last.
           const services = el.querySelector<HTMLElement>(
             "[data-arrive='services']",
@@ -741,9 +742,9 @@ function StatCard({
 /**
  * The services: an accordion with one row always open.
  *
- * A row is the number, the name and a plus that turns to a cross; the open
- * one also shows its description, its tags and its solid, turning. The closed
- * rows' solids hold still — nobody can see them.
+ * A row is its solid, turning small where a number would sit, the name and a
+ * plus that turns to a cross; the open one also shows its description and its
+ * tags. Every row's solid turns — they're all on screen.
  *
  * The whole row is the button's hit area (its `::after` covers the row), and
  * clicking the open one does nothing: there is always one open. The panels
@@ -778,10 +779,10 @@ function Services({
             // a group item carries no id of its own; position is the row
             key={i}
             className={
-              "relative grid grid-cols-[36px_1fr_24px] content-start border-t border-white/50 py-[18px] lg:grid-cols-[calc(56*var(--u))_calc(340*var(--u))_1fr] lg:py-[calc(21*var(--u))] lg:transition-[min-height] lg:duration-600 " +
+              "relative grid grid-cols-[36px_1fr_24px] content-start border-t border-white/50 py-[18px] lg:grid-cols-[calc(68*var(--u))_calc(340*var(--u))_1fr] lg:px-[calc(24*var(--u))] lg:py-[calc(21*var(--u))] lg:transition-[min-height] lg:duration-600 bg-[rgba(8,8,8,0.55)] backdrop-blur-lg " +
               EASE_CSS +
               (isOpen
-                ? " lg:min-h-[calc(222*var(--u))]"
+                ? " lg:min-h-[calc(196*var(--u))]"
                 : " lg:min-h-[calc(66*var(--u))]")
             }
           >
@@ -792,13 +793,28 @@ function Services({
               aria-controls={panelId}
               onClick={() => setOpen(i)}
               className={
-                "group/head col-[1/3] row-start-1 grid grid-cols-[36px_1fr] items-baseline text-left after:absolute after:inset-0 focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white lg:grid-cols-[calc(56*var(--u))_1fr] " +
+                "group/head col-[1/3] row-start-1 grid grid-cols-[36px_1fr] items-start text-left after:absolute after:inset-0 focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white lg:grid-cols-[calc(68*var(--u))_1fr] " +
                 (isOpen ? "cursor-default" : "cursor-pointer")
               }
             >
-              <span className="text-[max(11px,calc(14*var(--u)))] tracking-[0.08em] text-white/50 tabular-nums lg:pl-[calc(8*var(--u))]">
-                {String(i + 1).padStart(2, "0")}
-              </span>
+              {/* The row's solid, where a number would go. It takes the
+                  name's font size so `em` is the name's: 1.5em square, pulled
+                  back by 0.15em top and bottom, centres it on the name's first
+                  1.2em line without making that line any taller. From `lg`
+                  it's 1.9em, pulled back 0.35em, with a lighter line so the
+                  stroke stays near a pixel at the larger size. */}
+              <SolidIcon
+                kind={solidForRow(i)}
+                seed={i}
+                strokeWidth={0.9}
+                className={
+                  "-my-[0.15em] size-[1.5em] text-[max(14px,calc(20*var(--u)))] transition-colors duration-500 lg:-my-[0.35em] lg:size-[1.9em] lg:stroke-[1.2] " +
+                  EASE_CSS +
+                  (isOpen
+                    ? " text-white"
+                    : " text-white/50 group-hover/head:text-white")
+                }
+              />
               <span
                 className={
                   "font-display text-[max(14px,calc(20*var(--u)))] leading-[1.2] font-extrabold tracking-[0.06em] uppercase transition-[color,translate] duration-500 " +
@@ -834,38 +850,31 @@ function Services({
               }
             >
               <div className="min-h-0 overflow-hidden">
+                {/* the description and the tags are this div's children, so
+                    the entrance staggers them one after the other */}
                 <div
                   className={
-                    "grid grid-cols-[1fr_96px] items-center gap-4 pt-3 transition-opacity duration-350 lg:grid-cols-[calc(340*var(--u))_1fr] lg:gap-0 lg:pt-[calc(16*var(--u))] " +
+                    "pt-3 transition-opacity duration-350 lg:pt-[calc(16*var(--u))] " +
                     (isOpen ? "opacity-100 delay-150" : "opacity-0")
                   }
                 >
-                  <div>
-                    {description && (
-                      <p className="max-w-[46ch] text-[max(12px,calc(15*var(--u)))] leading-[1.4] text-white/65 lg:max-w-[calc(324*var(--u))]">
-                        {description}
-                      </p>
-                    )}
-                    {tagList.length > 0 && (
-                      <ul className="mt-[calc(14*var(--u))] flex max-w-[46ch] flex-wrap gap-[calc(8*var(--u))] lg:max-w-[calc(324*var(--u))]">
-                        {tagList.map((tag) => (
-                          <li
-                            key={tag}
-                            className="rounded-full border border-white/50 px-[1.1em] py-[0.55em] text-[max(9.5px,calc(11*var(--u)))] tracking-[0.07em] whitespace-nowrap text-white/80 uppercase"
-                          >
-                            {tag}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <SolidIcon
-                    kind={solidForRow(i)}
-                    seed={i}
-                    paused={!isOpen}
-                    className="size-24 justify-self-center text-white lg:size-[calc(136*var(--u))]"
-                  />
+                  {description && (
+                    <p className="max-w-[46ch] text-[max(12px,calc(15*var(--u)))] leading-[1.4] text-white/65 lg:max-w-[calc(440*var(--u))]">
+                      {description}
+                    </p>
+                  )}
+                  {tagList.length > 0 && (
+                    <ul className="mt-[calc(14*var(--u))] flex max-w-[46ch] flex-wrap gap-[calc(8*var(--u))] lg:max-w-[calc(440*var(--u))]">
+                      {tagList.map((tag) => (
+                        <li
+                          key={tag}
+                          className="rounded-full border border-white/50 px-[1.1em] py-[0.55em] text-[max(9.5px,calc(11*var(--u)))] tracking-[0.07em] whitespace-nowrap text-white/80 uppercase"
+                        >
+                          {tag}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             </div>
@@ -1027,17 +1036,20 @@ export default function AboutContent({
             ))}
           </ul>
 
-          {/* the fifth solid, turning in the gap the notches leave */}
-          <div
+          {/* the fifth solid, turning in the gap the notches leave, and
+              drawn after the pointer like the hero's ring — see ./Magnet */}
+          <Magnet
             data-stat-solid=""
-            className="absolute top-1/2 left-1/2 -mt-[calc(52*var(--k))] -ml-[calc(52*var(--k))] size-[calc(104*var(--k))]"
+            strength={8}
+            className="group absolute top-1/2 left-1/2 -mt-[calc(52*var(--k))] -ml-[calc(52*var(--k))] size-[calc(104*var(--k))] flex items-center justify-center"
           >
             <SolidIcon
               kind="dodecahedron"
               seed={4}
-              className="size-full text-white"
+              strokeWidth={0.55}
+              className="size-20 text-white opacity-50 transition-opacity duration-300 group-data-active:opacity-100"
             />
-          </div>
+          </Magnet>
         </div>
       )}
 

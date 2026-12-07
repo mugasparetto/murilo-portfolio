@@ -248,6 +248,11 @@ type Props = {
    * not by the shared ticker's clock.
    */
   paused?: boolean;
+  /**
+   * In the 24-unit box. The default suits an icon a hundred-odd pixels wide;
+   * a small one needs a heavier line to stay at about a pixel on screen.
+   */
+  strokeWidth?: number;
   className?: string;
 };
 
@@ -255,6 +260,7 @@ export default function SolidIcon({
   kind,
   seed = 0,
   paused = false,
+  strokeWidth = 0.3,
   className,
 }: Props) {
   const path = useRef<SVGPathElement>(null);
@@ -331,7 +337,7 @@ export default function SolidIcon({
       viewBox={`0 0 ${BOX} ${BOX}`}
       fill="none"
       stroke="currentColor"
-      strokeWidth={0.3}
+      strokeWidth={strokeWidth}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
