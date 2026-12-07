@@ -102,16 +102,17 @@ body {
 /*
  * The scrollbar — see <ScrollRail /> in src/app/components/ScrollRail.tsx.
  *
- * Only where there is a fine pointer that can hover is the native bar hidden
- * and the rail shown in its place. Touch keeps its own overlay bar.
+ * Only from lg, and only where there is a fine pointer that can hover, is the
+ * native bar hidden and the rail shown in its place. Below lg, and on touch,
+ * the page keeps the native bar.
  *
  * The thumb is moved by its scroller itself, as a scroll-driven animation, so
  * it is composited and in step with the scroll with no script per frame. Which
  * scroller is `--rail-timeline`: the document's for the page's rail, the open
  * work's panel's (`--detail-scroll`, see `.detail-layer`) for its own. Without
- * the timeline, `--rail-p` is written from a `scroll` listener instead. `--rail-h` and `--rail-thumb` are lengths and not
- * percentages because the translate's own percentages are the thumb's height,
- * and the ticks' `top` needs the same two figures.
+ * the timeline, `--rail-p` is written from a `scroll` listener instead.
+ * `--rail-h` and `--rail-thumb` are lengths and not percentages because the
+ * translate's own percentages are the thumb's height.
  */
 .scroll-rail {
   display: none;
@@ -119,7 +120,7 @@ body {
   --rail-thumb: 3.25rem;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 64.5625rem) {
   html {
     scrollbar-width: none;
   }
@@ -131,6 +132,21 @@ body {
   .scroll-rail {
     display: block;
   }
+}
+
+/*
+ * Wherever the native bar is the page's, it goes while a work is open: the
+ * page is held still under it (Lenis stopped, which is what marks <html>), so
+ * a bar there only stands for a scroll that can't be used.
+ *
+ * Cleared rather than removed: a classic bar (Windows) is ~15px of the page's
+ * width, and taking it away would widen the page, and resize the canvas, right
+ * as the poster comes off the wall. Where the rail stands in for the bar
+ * (`scrollbar-width: none` above) there is no bar to colour, so this only ever
+ * reaches the native one.
+ */
+html.lenis-stopped {
+  scrollbar-color: transparent transparent;
 }
 
 .scroll-rail-thumb {

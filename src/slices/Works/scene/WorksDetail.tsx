@@ -549,7 +549,6 @@ function Panel({
           // miss, not a way out
           <div
             data-detail-inside
-            data-rail-mark="Media"
             className="detail-item detail-media mx-auto flex flex-col gap-4 lg:w-9/10 lg:gap-8"
             style={step(5)}
           >
@@ -569,7 +568,6 @@ function Panel({
 
         {(next || prev) && (
           <div
-            data-rail-mark="More"
             className="detail-item mt-6 flex justify-between lg:mx-auto lg:mt-12 lg:w-[90%]"
             style={step(6)}
           >

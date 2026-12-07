@@ -10,8 +10,7 @@ import {
 } from "@/slices/Works/scene/worksScroll";
 
 /**
- * The page's sections, as the nav (<SiteNav />) and the scroll rail
- * (<ScrollRail />) both go to them.
+ * The page's sections, as the nav (<SiteNav />) goes to them.
  */
 export const SECTIONS = [
   { label: "About", href: "#about" },
@@ -31,7 +30,7 @@ export const SECTIONS = [
  *   until the section has measured itself.
  * - anything else goes to the element with that id, if there is one.
  */
-export function sectionY(href: string): number | null {
+function sectionY(href: string): number | null {
   if (href === "#") return 0;
 
   if (href === "#works") {
