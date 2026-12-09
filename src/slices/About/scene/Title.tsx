@@ -193,7 +193,7 @@ export default function Title({ text = "ABOUT" }: { text?: string }) {
         anchorX="center"
         anchorY="top-baseline"
         color="#fff"
-        fillOpacity={0.015}
+        fillOpacity={0.009}
         onSync={onSync}
       >
         {text}
@@ -215,7 +215,7 @@ export default function Title({ text = "ABOUT" }: { text?: string }) {
           anchorY="top-baseline"
           position={[0, -echo.gap * cap, 0]}
           fillOpacity={0}
-          strokeOpacity={0.015}
+          strokeOpacity={0.009}
           strokeColor="#fff"
           strokeWidth={cap * ECHO_STROKE}
           clipRect={
