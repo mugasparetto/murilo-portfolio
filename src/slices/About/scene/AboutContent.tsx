@@ -981,7 +981,10 @@ function Services({
       data-arrive="services"
       className="pointer-events-auto relative w-full max-w-[34rem] shrink-0 lg:absolute lg:right-[4.25%] lg:bottom-[13.5%] lg:w-[calc(564*var(--u))] lg:max-w-none"
     >
-      <CardFrame light="about-edge-services" plate="bg-black" />
+      <CardFrame
+        light="about-edge-services"
+        plate="bg-black/20 backdrop-blur-[7px]"
+      />
 
       <div className="relative px-[calc(32*var(--u))] pt-[calc(32*var(--u))] pb-[calc(12*var(--u))]">
         <Eyebrow data-stack="">What I do</Eyebrow>
