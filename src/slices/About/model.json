@@ -75,13 +75,6 @@
                   "label": "Description",
                   "placeholder": "One line, e.g. Identity systems that hold up everywhere."
                 }
-              },
-              "tags": {
-                "type": "Text",
-                "config": {
-                  "label": "Tags",
-                  "placeholder": "Comma-separated, e.g. Logo & identity, Guidelines, Art direction"
-                }
               }
             }
           }
