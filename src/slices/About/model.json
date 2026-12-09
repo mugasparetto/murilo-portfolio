@@ -43,7 +43,14 @@
                 "type": "Text",
                 "config": {
                   "label": "Label",
-                  "placeholder": ""
+                  "placeholder": "e.g. Years designing & building"
+                }
+              },
+              "description": {
+                "type": "Text",
+                "config": {
+                  "label": "Description",
+                  "placeholder": "One line, e.g. Years designing and building for the web."
                 }
               }
             }
@@ -66,7 +73,7 @@
                 "type": "Text",
                 "config": {
                   "label": "Description",
-                  "placeholder": ""
+                  "placeholder": "One line, e.g. Identity systems that hold up everywhere."
                 }
               },
               "tags": {

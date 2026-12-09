@@ -2,9 +2,10 @@
 
 import {
   CSSProperties,
+  KeyboardEvent,
   RefObject,
   useEffect,
-  useId,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -15,7 +16,6 @@ import gsap from "gsap";
 import SplitText from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
 
-import Magnet from "./Magnet";
 import { useEdgeLight } from "./edgeLight";
 import SolidIcon, { solidForRow } from "./SolidIcon";
 import { measureAboutExit, publishAboutExit } from "./aboutExit";
@@ -31,9 +31,6 @@ gsap.registerPlugin(useGSAP, SplitText);
 /**
  * The fields of the slice that reach the DOM. The meta list (where, when,
  * since) is design rather than copy and stays hard-coded below.
- *
- * The slice's `description` is not one of them: the v5 composition has no
- * paragraph, and the headline says it all on its own.
  */
 type Props = {
   /**
@@ -43,68 +40,70 @@ type Props = {
    */
   sectionRef: RefObject<HTMLElement | null>;
   title: KeyTextField;
+  description: KeyTextField;
   numbers: Content.AboutSliceDefaultPrimary["numbers"];
   skills: Content.AboutSliceDefaultPrimary["skills"];
 };
 
 /**
- * The About section's copy — the "v5" composition: one still screen around the
- * face, nothing pinned and nothing scrolled through.
+ * The About section's copy: one still screen around the face, nothing pinned
+ * and nothing scrolled through.
  *
  * The section's other halves are scene geometry and stay there: the giant
  * "ABOUT" with its stroked echoes is <Title />, the grid is <Lines />, the
- * sliced face is <Head /> (centred, which is what the columns here are
- * mirrored around), and the bar along the bottom is <SiteNav />.
+ * sliced face is <Head /> (centred), and the bar along the bottom is
+ * <SiteNav />.
  *
  * ── Layout ────────────────────────────────────────────────────────────────
  *
- * From `lg` up the section is exactly one screen and the four blocks are
- * placed in it, mirrored around the face:
+ * From `lg` up the section is exactly one screen, laid out as the design frame
+ * (node 1507-6):
  *
- * - top left, the headline;
- * - bottom left, the stat cards: interlocking, each notched towards the
- *   middle of the cluster, with the dodecahedron turning in the gap;
- * - top right, the services, an accordion with one row always open, each row
- *   led by its own small solid, turning;
- * - bottom right, the meta list — where, what time it is there, since when.
+ * - left, the intro (the headline and the paragraph under it) hung from the
+ *   top, and the meta list (where, what time it is there, since when) standing
+ *   on the foot line;
+ * - right, two cards. The highlights, a carousel of the stats, sit over the
+ *   top of the skull. The services ("what I do") stand on the same foot line
+ *   as the meta list, so the two columns end together.
  *
- * Every figure is the design frame's own (1906 × 947). Positions are shares of
- * the screen, anchored to the edge each block hangs off, so the margins hold
- * on any window shape. Sizes are in `--u`, one design pixel: the frame fitted
- * inside the screen, `min(100cqw / 1906, 100cqh / 947)`, so the type scales
- * with the window and a short or very wide one can't push a block into the
- * face. The stat cluster has a unit of its own, `--k`, one pixel of its 514px
- * design width, so the cards keep their shape at any size, column included.
+ * Every figure is the design frame's own (1906 × 947), with the spacing evened
+ * out onto one scale: both cards are padded 32, a row is 20 above and below its
+ * copy, and gaps step 8 / 12 / 16 / 32. Positions are shares of the screen,
+ * anchored to the edge each block hangs off, except the highlights, which hang
+ * off the middle because the thing they overlap, the face, is there. Sizes are
+ * in `--u`, one design pixel: the frame fitted inside the screen,
+ * `min(100cqw / 1906, 100cqh / 947)`, so the type scales with the window and a
+ * short or very wide one can't push a block into the face.
  *
- * Both units are unregistered custom properties holding container-query
- * lengths, which is the point of them: a `cqw` inside one resolves where it is
- * *used*, against that element's container. So `--u` is declared on the root
- * (a size container from `lg` up) and `--k` on the cluster (an inline-size
- * container), and every descendant that reads one is measuring the right box.
+ * `--u` is an unregistered custom property holding container-query lengths,
+ * which is the point: a `cqw` inside one resolves where it is *used*, against
+ * that element's container. It is declared on the root, a size container from
+ * `lg` up, and nothing between the root and a reader is a container.
  *
- * Below `lg` the blocks stack in source order — headline, the hole the face
- * sits in, cards, services, meta — and `--u` is a flat 0.75px, with the type
+ * Below `lg` the blocks stack in source order: intro, the hole the face sits
+ * in, highlights, services, meta. `--u` is then a flat 0.75px, with the type
  * given floors where that would be too small to read.
  */
 
 /** The `lg` breakpoint, in a form a media query in script can use. */
 const LG_QUERY = "(min-width: 64.5625rem)";
 
-/**
- * The translucent black behind the stat cards, as the design draws it.
- *
- * NB the blur only works while nothing above the card is a backdrop root —
- * an ancestor with opacity below 1, a filter, a clip-path or a mask cuts the
- * backdrop off at that ancestor. Which is why the arrival fades the card's
- * *children* and only moves the card itself; see {@link useArrival}.
- */
-const PLATE = "bg-[rgba(8,8,8,0.55)] backdrop-blur-lg";
-
 /** v5's ease, `cubic-bezier(.2, .7, .2, 1)`, for the CSS transitions. */
 const EASE_CSS = "ease-[cubic-bezier(0.2,0.7,0.2,1)]";
 
-/** …and the GSAP curve closest to it, for the arrival. */
+/** …and the GSAP curve closest to it, for the arrival and the carousel. */
 const EASE = "power3.out";
+
+/**
+ * The small tracked caps the section labels things with: the cards' captions,
+ * the services' heading and the meta list.
+ */
+const CAPTION =
+  "text-[max(11px,calc(14*var(--u)))] leading-[1.2] tracking-[0.1em] text-[#e8e8e8] uppercase";
+
+/** The quiet sentence under a stat or a service. */
+const NOTE =
+  "text-[max(12px,calc(14*var(--u)))] leading-[1.4] text-white/64";
 
 /* --------------------------------------------------------------------------
    The column's foot, below `lg`
@@ -139,165 +138,152 @@ const NAV_CLEAR_SM = "calc(max(var(--block-inset), 1.5rem) + 3rem + 1.25rem)";
 const FOOT_PULL_SM = "35vh";
 
 /* --------------------------------------------------------------------------
-   The stat cards' shapes
+   The cards' frame
    -------------------------------------------------------------------------- */
 
-/** A card in the design: 248 × 177 of the cluster's 514 × 372, radius 12. */
-const CARD_W = 248;
-const CARD_H = 177;
-const CARD_R = 12;
-
-/** The notch each card has cut out of the corner facing the middle. */
-const NOTCH_W = 62;
-const NOTCH_H = 45;
-
-/** A corner of the cluster — where a card sits, and the way its copy hangs. */
-type Corner = "tl" | "bl" | "br" | "tr";
+/** A card's corner radius and the chamfer cut off its bottom right, in `--u`. */
+const CARD_RADIUS = 16;
+const CARD_CHAMFER = 32;
 
 /**
- * The order the cards fill the cluster in: the design's three — top left,
- * bottom left, bottom right, which leaves the top right open over the solid —
- * and then that last corner for a fourth.
+ * The edge light's radius, in `--u`. About a third of a card's width, so it
+ * reads as a light near the hand rather than the whole outline brightening.
  */
-const STAT_CORNERS: readonly Corner[] = ["tl", "bl", "br", "tr"];
-
-/** The notch is always in the corner facing the middle, i.e. the opposite one. */
-const NOTCH_OF: Record<Corner, Corner> = {
-  tl: "br",
-  bl: "tr",
-  br: "tl",
-  tr: "bl",
-};
-
-/** A card's outline, clockwise from its top left, before rounding. */
-function notchedOutline(notch: Corner): [number, number][] {
-  const w = CARD_W;
-  const h = CARD_H;
-  const nw = NOTCH_W;
-  const nh = NOTCH_H;
-
-  switch (notch) {
-    case "br":
-      return [
-        [0, 0],
-        [w, 0],
-        [w, h - nh],
-        [w - nw, h - nh],
-        [w - nw, h],
-        [0, h],
-      ];
-    case "tr":
-      return [
-        [0, 0],
-        [w - nw, 0],
-        [w - nw, nh],
-        [w, nh],
-        [w, h],
-        [0, h],
-      ];
-    case "tl":
-      return [
-        [nw, 0],
-        [w, 0],
-        [w, h],
-        [0, h],
-        [0, nh],
-        [nw, nh],
-      ];
-    case "bl":
-      return [
-        [0, 0],
-        [w, 0],
-        [w, h],
-        [nw, h],
-        [nw, h - nh],
-        [0, h - nh],
-      ];
-  }
-}
+const EDGE_LIGHT_R = 180;
 
 /**
- * A closed polygon with every corner rounded to `r`, as a path, scaled by
- * `sx` and `sy` on the way out.
+ * A card's outline as a path in its own pixels: three corners rounded to `r`,
+ * the bottom right cut square across by `c`, and the whole thing inset by `i`.
  *
- * The scale is for the clip path, which is written in `objectBoundingBox`
- * units: the card's 248 × 177 squeezed into a unit square. That squeeze is
- * uneven, so a circular corner has to go in as an ellipse — `r / 248` across
- * and `r / 177` down — to come back out of it round. Convex corners sweep
- * clockwise and the notch's inner corner the other way, which the sign of the
- * turn decides.
+ * The inset is for the stroke. Figma draws these outlines inside the shape, so
+ * the 1px line is drawn half a pixel in from the edge, and the chamfer is
+ * moved in by the same perpendicular distance as the straight sides.
  */
-function roundedPath(pts: [number, number][], r: number, sx = 1, sy = 1) {
-  const n = pts.length;
-  const f = (v: number) => +v.toFixed(5);
-  let d = "";
+function cardPath(w: number, h: number, r: number, c: number, i = 0) {
+  const f = (n: number) => +n.toFixed(2);
+  const x0 = i;
+  const y0 = i;
+  const x1 = w - i;
+  const y1 = h - i;
+  const rr = Math.max(0, r - i);
+  const cc = Math.max(0, c - i * (2 - Math.SQRT2));
 
-  for (let i = 0; i < n; i++) {
-    const [x0, y0] = pts[(i - 1 + n) % n];
-    const [x1, y1] = pts[i];
-    const [x2, y2] = pts[(i + 1) % n];
-
-    const l1 = Math.hypot(x1 - x0, y1 - y0);
-    const l2 = Math.hypot(x2 - x1, y2 - y1);
-    const d1 = [(x1 - x0) / l1, (y1 - y0) / l1];
-    const d2 = [(x2 - x1) / l2, (y2 - y1) / l2];
-    const rr = Math.min(r, l1 / 2, l2 / 2);
-
-    const ax = x1 - d1[0] * rr;
-    const ay = y1 - d1[1] * rr;
-    const bx = x1 + d2[0] * rr;
-    const by = y1 + d2[1] * rr;
-    const sweep = d1[0] * d2[1] - d1[1] * d2[0] > 0 ? 1 : 0;
-
-    d +=
-      `${i ? "L" : "M"}${f(ax * sx)} ${f(ay * sy)}` +
-      `A${f(rr * sx)} ${f(rr * sy)} 0 0 ${sweep} ${f(bx * sx)} ${f(by * sy)}`;
-  }
-
-  return d + "Z";
+  return (
+    `M${f(x0)} ${f(y0 + rr)}` +
+    `A${f(rr)} ${f(rr)} 0 0 1 ${f(x0 + rr)} ${f(y0)}` +
+    `H${f(x1 - rr)}` +
+    `A${f(rr)} ${f(rr)} 0 0 1 ${f(x1)} ${f(y0 + rr)}` +
+    `V${f(y1 - cc)}` +
+    `L${f(x1 - cc)} ${f(y1)}` +
+    `H${f(x0 + rr)}` +
+    `A${f(rr)} ${f(rr)} 0 0 1 ${f(x0)} ${f(y1 - rr)}Z`
+  );
 }
 
-/** Each notch's outline, in the card's own 248 × 177 — for the stroke. */
-const OUTLINE = Object.fromEntries(
-  STAT_CORNERS.map((c) => [c, roundedPath(notchedOutline(c), CARD_R)]),
-) as Record<Corner, string>;
-
-/** …and in the unit square, for the clip path the plate is cut with. */
-const CLIP = Object.fromEntries(
-  STAT_CORNERS.map((c) => [
-    c,
-    roundedPath(notchedOutline(c), CARD_R, 1 / CARD_W, 1 / CARD_H),
-  ]),
-) as Record<Corner, string>;
-
-/** There is only ever one About section, so the clip paths' ids can be fixed. */
-const clipId = (notch: Corner) => `about-notch-${notch}`;
-
-/** …and so can the edge lights' — see ./edgeLight. */
-const edgeId = (corner: Corner) => `about-edge-${corner}`;
-
-/** The edge light's radius, in the card's own units (it is 248 wide). */
-const EDGE_LIGHT_R = 170;
-
 /**
- * The same light on the services' rules, as CSS: a 1px line laid over a row's
- * border, painted with a gradient centred on the pointer (`--lx`/`--ly`, set by
- * ./edgeLight) and shown while the list is lit. The radius is the cards' light
- * in proportion to the list's 600 design px; the stops are the cards' own (see
- * the `<radialGradient>` in StatCard) — change one, change both.
+ * A card's fill and outline, cut to the design's shape, and the edge light on
+ * the outline (see ./edgeLight).
+ *
+ * The card's height is its content's, so the shape is drawn in the card's own
+ * pixels, measured, rather than squeezed out of a fixed viewBox. A squeezed
+ * one would stretch the corners and turn the light oval. The drawing is
+ * written straight to the DOM from the ResizeObserver, before the frame paints,
+ * so the outline never trails a resize by a frame.
+ *
+ * Three siblings rather than a wrapper, because the arrival fades a card's
+ * children one by one. An ancestor of the plate below full opacity would be a
+ * backdrop root and switch the highlights' blur off for the length of the fade.
+ * The plate is cut with a CSS `path()`; the outline is the same shape stroked
+ * in an SVG on top, which keeps the clip from taking half the line with it.
+ *
+ * Until the first measurement the plate is clipped away entirely, so a server
+ * render shows the copy without a rectangle where the card will be.
  */
-const RULE_LIGHT =
-  "pointer-events-none absolute inset-x-0 h-px transition-opacity duration-500 " +
-  "opacity-[var(--edge-lit,0)] " +
-  "bg-[radial-gradient(circle_calc(240*var(--u))_at_var(--lx,-9999px)_var(--ly,-9999px),#fff,rgba(255,255,255,0.75)_45%,transparent)]";
+function CardFrame({ light, plate }: { light: string; plate: string }) {
+  const plateRef = useRef<HTMLDivElement>(null);
+  const unitRef = useRef<HTMLSpanElement>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
 
-/** Where a card sits in the cluster, and which corner its copy hangs in. */
-const CARD_PLACE: Record<Corner, string> = {
-  tl: "left-0 top-0 justify-start items-start",
-  bl: "left-0 bottom-0 justify-end items-start",
-  br: "right-0 bottom-0 justify-end items-end text-right",
-  tr: "right-0 top-0 justify-start items-end text-right",
-};
+  useLayoutEffect(() => {
+    const fill = plateRef.current;
+    const unit = unitRef.current;
+    const svg = svgRef.current;
+    if (!fill || !unit || !svg) return;
+
+    const strokes = svg.querySelectorAll("path");
+    const gradient = svg.querySelector("radialGradient");
+
+    const draw = (w: number, h: number) => {
+      if (!w || !h) return;
+      // one `--u`, in px, off a probe sized in it
+      const u = unit.getBoundingClientRect().width / 100;
+      const r = CARD_RADIUS * u;
+      const c = CARD_CHAMFER * u;
+
+      fill.style.clipPath = `path("${cardPath(w, h, r, c)}")`;
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      const d = cardPath(w, h, r, c, 0.5);
+      strokes.forEach((p) => p.setAttribute("d", d));
+      gradient?.setAttribute("r", (EDGE_LIGHT_R * u).toFixed(1));
+    };
+
+    const observer = new ResizeObserver(([entry]) =>
+      draw(entry.contentRect.width, entry.contentRect.height),
+    );
+    observer.observe(fill);
+
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <>
+      <span
+        ref={unitRef}
+        aria-hidden
+        className="pointer-events-none absolute h-0 w-[calc(100*var(--u))]"
+      />
+      <div
+        ref={plateRef}
+        aria-hidden
+        className={"absolute inset-0 [clip-path:inset(50%)] " + plate}
+      />
+      <svg
+        ref={svgRef}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/40"
+      >
+        {/* the light the pointer casts on the edge, centred by ./edgeLight;
+            parked far off until the pointer first comes near */}
+        <defs>
+          <radialGradient
+            id={light}
+            data-edge-light=""
+            gradientUnits="userSpaceOnUse"
+            cx={-1e4}
+            cy={-1e4}
+            r={0}
+          >
+            <stop offset="0" stopColor="#fff" stopOpacity="1" />
+            <stop offset="0.45" stopColor="#fff" stopOpacity="0.75" />
+            <stop offset="1" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <path fill="none" stroke="currentColor" strokeWidth={1} />
+        <path
+          fill="none"
+          stroke={`url(#${light})`}
+          strokeWidth={1}
+          className="transition-opacity duration-500"
+          style={{ opacity: "var(--edge-lit, 0)" }}
+        />
+      </svg>
+    </>
+  );
+}
+
+/* --------------------------------------------------------------------------
+   The stats
+   -------------------------------------------------------------------------- */
 
 /**
  * A stat as authored — "8+", "50+" — split around its number, so the digits
@@ -307,6 +293,41 @@ const CARD_PLACE: Record<Corner, string> = {
 function splitStat(value: string) {
   const m = /^(\D*)(\d+)([\s\S]*)$/.exec(value);
   return m ? { before: m[1], digits: m[2], after: m[3] } : null;
+}
+
+/**
+ * The digits in `digits` counting up from zero to the figure React rendered.
+ *
+ * The count is written into the text node React made, in place rather than
+ * replaced, so React still owns the node it thinks it does. Null for a stat
+ * with no digits.
+ */
+function countUp(digits: Element | null, duration: number) {
+  const text = digits?.firstChild;
+  if (!(digits instanceof HTMLElement) || !text) return null;
+
+  const end = Number(digits.dataset.count);
+  const count = { v: 0 };
+
+  return gsap.fromTo(
+    count,
+    { v: 0 },
+    {
+      v: end,
+      duration,
+      ease: EASE,
+      onStart: () => {
+        text.nodeValue = "0";
+      },
+      onUpdate: () => {
+        text.nodeValue = String(Math.round(count.v));
+      },
+      // cut short: put the real figure back rather than the one it stopped on
+      onInterrupt: () => {
+        text.nodeValue = String(end);
+      },
+    },
+  );
 }
 
 /* --------------------------------------------------------------------------
@@ -374,42 +395,42 @@ function LocalTime() {
    -------------------------------------------------------------------------- */
 
 /**
- * The section's entrance, in phases: the headline's words rise out of their
- * masks; the services stack up a row at a time, each rising into place as it
- * fades in, the open one first with its copy settling before the
- * next row arrives under it; the cards
- * and the solid rise in together as one block while the numbers count up;
- * and the meta list closes it.
- *
- * From `lg` up it is one entrance for the whole screen, played once most of the
- * section is in view, each phase starting as the one before it is finishing —
- * see {@link PHASES}. Below `lg` the blocks are screens apart, so each plays
- * its own part as it comes up the page.
- *
- * Once, and never in reverse: this is a section arriving, not a scroll effect.
- * Nothing at all for reduced motion — the copy is simply there.
- *
- * Every tween hands its transform back when it finishes. A leftover
- * `translate(0px, 0px)` takes a subtree off the pixel grid, and the hairlines
- * here are exactly what can't survive that.
- */
-/**
- * Where each phase starts in the `lg` entrance, as GSAP positions. The services
- * come in while the headline's last words are still rising; every phase after
- * that overlaps the end of the one before by a little, so the screen builds in
+ * Where each block starts in the `lg` entrance, as GSAP positions. The left
+ * column reads first, the headline and then the paragraph under it; the cards
+ * come in while it settles, the highlights and then the services; the meta
+ * list closes it. Every block overlaps the one before, so the screen builds in
  * order without ever stopping.
  */
 const PHASES = {
   headline: 0,
-  services: 0.6,
-  cards: ">-0.45",
-  meta: ">-0.6",
+  description: 0.55,
+  highlights: 0.8,
+  services: 1.05,
+  meta: 1.5,
 } as const;
 
-/** The gap between two service rows unrolling, and the open row's extra hold. */
-const ROW_GAP = 0.3;
-const OPEN_ROW_HOLD = 0.3;
+/** The gap between two services rows stacking in. */
+const ROW_GAP = 0.16;
 
+/**
+ * The section's entrance: the headline's words rise out of their masks, the
+ * paragraph settles under them, each card rises with its frame fading in (the
+ * highlight counting up, the services stacking in a row at a time), and the
+ * meta list comes in a line at a time.
+ *
+ * From `lg` up it is one entrance for the whole screen, played once most of the
+ * section is in view, phase by phase — see {@link PHASES}. Below `lg` the
+ * blocks are screens apart, so each plays its own part as it comes up the page.
+ *
+ * Once, and never in reverse: this is a section arriving, not a scroll effect.
+ * Nothing at all for reduced motion — the copy is simply there.
+ *
+ * A card is moved but never faded itself, only its children are: an ancestor
+ * below full opacity is a backdrop root, and the highlights' blur would switch
+ * off for the length of the fade. And every tween hands its transform back when
+ * it finishes. A leftover `translate(0px, 0px)` takes a subtree off the pixel
+ * grid, and the hairlines here are exactly what can't survive that.
+ */
 function useArrival(root: RefObject<HTMLDivElement | null>) {
   useGSAP(
     () => {
@@ -427,7 +448,8 @@ function useArrival(root: RefObject<HTMLDivElement | null>) {
           };
           if (reduce) return;
 
-          const q = gsap.utils.selector(el);
+          const block = (name: keyof typeof PHASES) =>
+            el.querySelector<HTMLElement>(`[data-arrive='${name}']`);
           // below `lg` every block is its own timeline, held until it's seen
           const paused = !lg;
 
@@ -438,7 +460,7 @@ function useArrival(root: RefObject<HTMLDivElement | null>) {
           }[] = [];
 
           // — the headline: word by word, each rising out of its own mask
-          const headline = el.querySelector("[data-arrive='headline']");
+          const headline = block("headline");
           if (headline) {
             const split = SplitText.create(headline, {
               type: "words",
@@ -459,137 +481,97 @@ function useArrival(root: RefObject<HTMLDivElement | null>) {
             parts.push({ phase: "headline", block: headline, tl });
           }
 
-          // — the services, stacking up: each row fades in as it rises a little
-          // into its place, one after another. The open row goes first and gets
-          // a beat of its own — its description and tags settle in it — before the
-          // next row flies in under it. The list's closing line comes in last.
-          const services = el.querySelector<HTMLElement>(
-            "[data-arrive='services']",
-          );
-          if (services) {
+          // — the paragraph, settling in under it as one piece
+          const description = block("description");
+          if (description) {
             const tl = gsap.timeline({ paused });
-            let at = 0;
-
-            q("[data-arrive='services'] > li").forEach((row) => {
-              tl.fromTo(
-                row,
-                { autoAlpha: 0, y: 24 },
-                {
-                  autoAlpha: 1,
-                  y: 0,
-                  duration: 0.8,
-                  ease: EASE,
-                  clearProps: "transform",
-                },
-                at,
-              );
-              at += ROW_GAP;
-
-              const open = row.querySelector("[aria-expanded='true']");
-              const panel =
-                open && row.querySelector("[role='region'] > div > div");
-              if (panel) {
-                tl.fromTo(
-                  panel.children,
-                  { autoAlpha: 0, y: 10 },
-                  {
-                    autoAlpha: 1,
-                    y: 0,
-                    duration: 0.7,
-                    ease: EASE,
-                    stagger: 0.12,
-                    clearProps: "transform",
-                  },
-                  at,
-                );
-                at += OPEN_ROW_HOLD;
-              }
-            });
-
             tl.fromTo(
-              services,
-              { borderBottomColor: "rgba(255,255,255,0)" },
+              description,
+              { autoAlpha: 0, y: 16 },
               {
-                borderBottomColor: "rgba(255,255,255,0.5)",
-                duration: 0.5,
-                ease: "power1.out",
-                clearProps: "borderBottomColor",
+                autoAlpha: 1,
+                y: 0,
+                duration: 1,
+                ease: EASE,
+                clearProps: "transform",
               },
-              at,
             );
-
-            parts.push({ phase: "services", block: services, tl });
+            parts.push({ phase: "description", block: description, tl });
           }
 
-          // — the cards and the solid, as one block: the cluster rises while
-          // everything in it fades in together, and the numbers count up.
-          //
-          // The rise is on the cluster and the fade on what is inside it,
-          // never on the cluster itself: an ancestor below full opacity is a
-          // backdrop root, so the cards' blur would switch off for the length
-          // of the fade and pop back in at the end. See {@link PLATE}.
-          const cluster = el.querySelector("[data-arrive='cards']");
-          if (cluster) {
+          // — the highlights: the card rises, its frame and copy fade in, and
+          // the stat on show counts up
+          const highlights = block("highlights");
+          if (highlights) {
             const tl = gsap.timeline({ paused });
-            const cards = q("[data-stat-card]");
-
             tl.fromTo(
-              cluster,
+              highlights,
               { y: 24 },
               { y: 0, duration: 1, ease: EASE, clearProps: "transform" },
               0,
             );
             tl.fromTo(
-              [
-                ...cards.flatMap((card) => [...card.children]),
-                ...q("[data-stat-solid]"),
-              ],
+              highlights.children,
               { autoAlpha: 0 },
               { autoAlpha: 1, duration: 0.8, ease: "power1.out" },
               0,
             );
 
-            cards.forEach((card) => {
-              // The text node React rendered, written in place rather than
-              // replaced, so React still owns the node it thinks it does.
-              const digits = card.querySelector<HTMLElement>("[data-count]");
-              const text = digits?.firstChild;
-              if (digits && text) {
-                const end = Number(digits.dataset.count);
-                const count = { v: 0 };
-                tl.fromTo(
-                  count,
-                  { v: 0 },
-                  {
-                    v: end,
-                    duration: 1.3,
-                    ease: EASE,
-                    onUpdate: () => {
-                      text.nodeValue = String(Math.round(count.v));
-                    },
-                    onStart: () => {
-                      text.nodeValue = "0";
-                    },
-                  },
-                  0.2,
-                );
-                // reverted mid-count (a resize across `lg`): put the real
-                // figure back rather than leave the one it stopped on
-                ctx.add(() => () => {
-                  text.nodeValue = String(end);
-                });
-              }
-            });
+            const digits = highlights.querySelector<HTMLElement>(
+              "[data-slide] [data-count]",
+            );
+            const count = countUp(digits, 1.3);
+            if (count && digits) {
+              tl.add(count, 0.2);
+              // reverted mid-count (a resize across `lg`): the real figure back
+              ctx.add(() => () => {
+                const text = digits.firstChild;
+                if (text) text.nodeValue = digits.dataset.count ?? "";
+              });
+            }
 
-            parts.push({ phase: "cards", block: cluster, tl });
+            parts.push({ phase: "highlights", block: highlights, tl });
+          }
+
+          // — the services: the card rises with its frame fading in, then the
+          // heading and the rows stack up inside it, one after another
+          const services = block("services");
+          if (services) {
+            const tl = gsap.timeline({ paused });
+            tl.fromTo(
+              services,
+              { y: 24 },
+              { y: 0, duration: 1, ease: EASE, clearProps: "transform" },
+              0,
+            );
+            tl.fromTo(
+              services.querySelectorAll(":scope > [aria-hidden]"),
+              { autoAlpha: 0 },
+              { autoAlpha: 1, duration: 0.8, ease: "power1.out" },
+              0,
+            );
+            tl.fromTo(
+              services.querySelectorAll("[data-stack]"),
+              { autoAlpha: 0, y: 16 },
+              {
+                autoAlpha: 1,
+                y: 0,
+                duration: 0.8,
+                ease: EASE,
+                stagger: ROW_GAP,
+                clearProps: "transform",
+              },
+              0.15,
+            );
+            parts.push({ phase: "services", block: services, tl });
           }
 
           // — the meta list, a line at a time
-          const meta = el.querySelector("[data-arrive='meta']");
+          const meta = block("meta");
           if (meta) {
             const tl = gsap.timeline({ paused });
             tl.fromTo(
-              q("[data-arrive='meta'] > li"),
+              meta.children,
               { autoAlpha: 0, y: 10 },
               {
                 autoAlpha: 1,
@@ -691,260 +673,291 @@ function StarIcon({ className }: { className?: string }) {
 }
 
 /**
- * One stat card: a number and its label, on a plate notched towards the middle
- * of the cluster.
- *
- * The card is three layers in one box. The plate is the frosted fill, cut to
- * the notched shape by a clip path; the outline is the same shape stroked, a
- * sibling rather than a child of the plate so the clip doesn't take half the
- * line with it; the copy sits on top, in the corner opposite the notch.
- * "50+" and "30+" share a baseline because both hang from the foot.
+ * The carousel's arrow, from the design's vector (node 1509-329): a triangle
+ * pointing down, drawn as a ring. Hovered or focused, its fill comes up and it
+ * reads as a solid one.
  */
-function StatCard({
-  corner,
-  number,
-  label,
-}: {
-  corner: Corner;
-  number: KeyTextField;
-  label: KeyTextField;
-}) {
-  const notch = NOTCH_OF[corner];
-  const stat = splitStat(number ?? "");
-
+function ArrowIcon({ up = false }: { up?: boolean }) {
   return (
-    <li
-      data-stat-card=""
+    <svg
+      viewBox="0 0 16 14"
+      aria-hidden
       className={
-        "absolute flex h-[calc(177*var(--k))] w-[calc(248*var(--k))] flex-col gap-[calc(10*var(--k))] p-[calc(24*var(--k))] " +
-        CARD_PLACE[corner]
+        "block h-[max(12px,calc(14*var(--u)))] w-[max(14px,calc(16*var(--u)))] text-white" +
+        (up ? " rotate-180" : "")
       }
     >
-      <div
-        aria-hidden
-        className={"absolute inset-0 " + PLATE}
-        style={{ clipPath: `url(#${clipId(notch)})` }}
+      <path
+        fill="currentColor"
+        className={
+          "opacity-0 transition-opacity duration-300 group-hover/arrow:opacity-100 group-focus-visible/arrow:opacity-100 " +
+          EASE_CSS
+        }
+        d="M16 2.4726L9.41102 14H6.58898L0 2.4726L1.41312 0H14.5869L16 2.4726Z"
       />
-      <svg
-        aria-hidden
-        viewBox={`0 0 ${CARD_W} ${CARD_H}`}
-        preserveAspectRatio="none"
-        className="absolute inset-0 size-full overflow-visible text-white/35"
-      >
-        {/* the light the pointer casts on the edge, centred by ./edgeLight;
-            parked far off until the pointer first comes near */}
-        <defs>
-          <radialGradient
-            id={edgeId(corner)}
-            data-edge-light=""
-            gradientUnits="userSpaceOnUse"
-            cx={-1e4}
-            cy={-1e4}
-            r={EDGE_LIGHT_R}
-          >
-            <stop offset="0" stopColor="#fff" stopOpacity="1" />
-            <stop offset="0.45" stopColor="#fff" stopOpacity="0.75" />
-            <stop offset="1" stopColor="#fff" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <path
-          d={OUTLINE[notch]}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={1.5}
-          vectorEffect="non-scaling-stroke"
-        />
-        <path
-          d={OUTLINE[notch]}
-          fill="none"
-          stroke={`url(#${edgeId(corner)})`}
-          strokeWidth={1.5}
-          vectorEffect="non-scaling-stroke"
-          className="transition-opacity duration-500"
-          style={{ opacity: "var(--edge-lit, 0)" }}
-        />
-      </svg>
+      <path
+        fill="currentColor"
+        fillRule="evenodd"
+        d="M16 2.4726L9.41102 14H6.58898L0 2.4726L1.41312 0H14.5869L16 2.4726ZM2.1429 1.27893L1.46376 2.4726L7.31874 12.7211H8.68126L14.5363 2.4726L13.8571 1.27893H2.1429Z"
+      />
+    </svg>
+  );
+}
 
-      <p className="relative font-display text-[calc(52*var(--k))] leading-[0.9] font-extrabold tracking-[-0.01em] text-white tabular-nums">
-        {stat ? (
-          <>
-            {stat.before}
-            <span data-count={stat.digits}>{stat.digits}</span>
-            {stat.after}
-          </>
-        ) : (
-          number
+/** Where every slide but the first starts: there, but not seen. */
+const HIDDEN: CSSProperties = { visibility: "hidden", opacity: 0 };
+
+/**
+ * The highlights: the stats as a carousel, one at a time on a frosted card over
+ * the skull, stepped through with the arrows down its right side.
+ *
+ * Every slide is rendered, stacked in one grid cell, so the card is always the
+ * height of its tallest and never jumps as the stats change. React owns which
+ * one is current (the dots, and what assistive tech is told) and GSAP owns how
+ * they look. The visibility each slide starts with is fixed by its index, never
+ * by state, so a re-render can't undo a transition: the outgoing stat's lines
+ * leave the way the arrow points, the incoming one's arrive from the other
+ * side, and its number counts up.
+ *
+ * A step made while the last is still running finishes that one first, so
+ * however fast the arrows are pressed, there is only ever one stat showing.
+ */
+function Highlights({
+  numbers,
+}: {
+  numbers: Content.AboutSliceDefaultPrimary["numbers"];
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const current = useRef(0);
+  const step = useRef<gsap.core.Timeline | null>(null);
+  const count = numbers.length;
+
+  useEdgeLight(cardRef);
+
+  // a step still running when the card goes is stopped where it is
+  useEffect(() => () => void step.current?.kill(), []);
+
+  const go = (dir: 1 | -1) => {
+    const card = cardRef.current;
+    if (!card || count < 2) return;
+
+    step.current?.progress(1).kill();
+    step.current = null;
+
+    const from = current.current;
+    const to = (from + dir + count) % count;
+    current.current = to;
+    setActive(to);
+
+    const slides = card.querySelectorAll<HTMLElement>("[data-slide]");
+    const out = slides[from];
+    const into = slides[to];
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      gsap.set(out, { autoAlpha: 0 });
+      gsap.set(into, { autoAlpha: 1 });
+      return;
+    }
+
+    // Far enough to read as travel, not so far a line leaves the card. The
+    // incoming stat starts as the outgoing one is nearly gone, so the two
+    // never cross with both legible.
+    const travel = into.offsetHeight * 0.16;
+    const IN = 0.28;
+    const tl = gsap.timeline();
+
+    tl.to(out.children, {
+      y: -dir * travel,
+      autoAlpha: 0,
+      duration: 0.3,
+      ease: "power2.in",
+      stagger: 0.03,
+    })
+      .set(out, { autoAlpha: 0 })
+      .set(out.children, { clearProps: "transform,opacity,visibility" })
+      .set(into, { autoAlpha: 1 }, IN)
+      .fromTo(
+        into.children,
+        { y: dir * travel, autoAlpha: 0 },
+        {
+          y: 0,
+          autoAlpha: 1,
+          duration: 0.7,
+          ease: EASE,
+          stagger: 0.06,
+          clearProps: "transform",
+        },
+        IN,
+      );
+
+    const counting = countUp(into.querySelector("[data-count]"), 0.9);
+    if (counting) tl.add(counting, IN);
+
+    step.current = tl;
+  };
+
+  // the arrow keys step it too, while focus is inside the card
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    go(e.key === "ArrowDown" ? 1 : -1);
+  };
+
+  return (
+    <div
+      ref={cardRef}
+      role="region"
+      aria-roledescription="carousel"
+      aria-label="Highlights"
+      data-arrive="highlights"
+      onKeyDown={onKeyDown}
+      className="pointer-events-auto relative w-full max-w-[34rem] shrink-0 lg:absolute lg:top-[10.67%] lg:left-[calc(50%_+_136*var(--u))] lg:w-[calc(500*var(--u))] lg:max-w-none"
+    >
+      <CardFrame
+        light="about-edge-highlights"
+        plate="bg-black/20 backdrop-blur-[7px]"
+      />
+
+      <div className="relative grid grid-cols-[1fr_auto] items-center gap-x-[calc(24*var(--u))] p-[calc(32*var(--u))]">
+        <div aria-live="polite" className="grid">
+          {numbers.map(({ number, label, description }, i) => {
+            const stat = splitStat(number ?? "");
+
+            return (
+              <div
+                key={i}
+                data-slide=""
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`${i + 1} of ${count}`}
+                aria-hidden={i !== active}
+                inert={i !== active}
+                // fixed by index, never by state: see the note above
+                style={i === 0 ? undefined : HIDDEN}
+                className="col-start-1 row-start-1 flex flex-col items-start"
+              >
+                {label && <p className={CAPTION}>{label}</p>}
+                <p className="mt-[calc(16*var(--u))] font-display text-[calc(56*var(--u))] leading-none font-extrabold text-white tabular-nums">
+                  {stat ? (
+                    <>
+                      {stat.before}
+                      <span data-count={stat.digits}>{stat.digits}</span>
+                      {stat.after}
+                    </>
+                  ) : (
+                    number
+                  )}
+                </p>
+                {description && (
+                  <p className={"mt-[calc(16*var(--u))] " + NOTE}>
+                    {description}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {count > 1 && (
+          <div className="flex flex-col items-center gap-[calc(12*var(--u))]">
+            <button
+              type="button"
+              aria-label="Previous highlight"
+              onClick={() => go(-1)}
+              className="group/arrow -m-[calc(8*var(--u))] cursor-pointer p-[calc(8*var(--u))] focus-visible:outline-1 focus-visible:outline-white"
+            >
+              <ArrowIcon up />
+            </button>
+            <div aria-hidden className="flex flex-col items-center gap-[calc(6*var(--u))]">
+              {numbers.map((_, i) => (
+                <span
+                  key={i}
+                  className={
+                    "block rounded-full bg-white transition-[width,height,opacity] duration-500 " +
+                    EASE_CSS +
+                    (i === active
+                      ? " size-[max(6px,calc(8*var(--u)))] opacity-100"
+                      : " size-[max(4px,calc(6*var(--u)))] opacity-50")
+                  }
+                />
+              ))}
+            </div>
+            <button
+              type="button"
+              aria-label="Next highlight"
+              onClick={() => go(1)}
+              className="group/arrow -m-[calc(8*var(--u))] cursor-pointer p-[calc(8*var(--u))] focus-visible:outline-1 focus-visible:outline-white"
+            >
+              <ArrowIcon />
+            </button>
+          </div>
         )}
-      </p>
-      <p className="relative max-w-[calc(170*var(--k))] text-[max(11px,calc(14*var(--k)))] leading-[1.35] tracking-[0.14em] text-white uppercase">
-        {label}
-      </p>
-    </li>
+      </div>
+    </div>
   );
 }
 
 /**
- * The services: an accordion with one row always open.
+ * The services: a card with a row per service, each led by one of the hero
+ * sky's solids turning, its name, and a line on what it is.
  *
- * A row is its solid, turning small where a number would sit, the name and a
- * plus that turns to a cross; the open one also shows its description and its
- * tags. Every row's solid turns — they're all on screen.
- *
- * The whole row is the button's hit area (its `::after` covers the row), and
- * clicking the open one does nothing: there is always one open. The panels
- * open by animating `grid-template-rows` from `0fr` to `1fr`, so the height is
- * the content's own and nothing is measured.
+ * The line is written to be one line, and is at the design's size. On a narrow
+ * window, where the type's floors make it wider than the card, it wraps to a
+ * second line rather than lose words. Copy longer than that is clamped with an
+ * ellipsis from `lg` up, so an overlong line can't grow the card into the
+ * highlights above it.
  */
 function Services({
   skills,
 }: {
   skills: Content.AboutSliceDefaultPrimary["skills"];
 }) {
-  const [open, setOpen] = useState(0);
-  const id = useId();
-  const listRef = useRef<HTMLUListElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
 
-  useEdgeLight(listRef);
+  useEdgeLight(cardRef);
 
   return (
-    <ul
-      ref={listRef}
-      aria-label="Services"
+    <div
+      ref={cardRef}
       data-arrive="services"
-      className="pointer-events-auto border-b border-white/35 lg:absolute lg:top-[10.82%] lg:right-[4.565%] lg:w-[calc(600*var(--u))]"
+      className="pointer-events-auto relative w-full max-w-[34rem] shrink-0 lg:absolute lg:right-[4.25%] lg:bottom-[13.5%] lg:w-[calc(564*var(--u))] lg:max-w-none"
     >
-      {skills.map(({ skill, description, tags }, i) => {
-        const isOpen = i === open;
-        const headId = `${id}-head-${i}`;
-        const panelId = `${id}-panel-${i}`;
-        const tagList = (tags ?? "")
-          .split(",")
-          .map((t) => t.trim())
-          .filter(Boolean);
+      <CardFrame light="about-edge-services" plate="bg-black" />
 
-        return (
-          <li
-            // a group item carries no id of its own; position is the row
-            key={i}
-            className={
-              "relative grid grid-cols-[36px_1fr_24px] content-start border-t border-white/35 py-[18px] lg:grid-cols-[calc(68*var(--u))_calc(340*var(--u))_1fr] lg:px-[calc(24*var(--u))] lg:py-[calc(21*var(--u))] lg:transition-[min-height] lg:duration-600 bg-[rgba(8,8,8,0.55)] backdrop-blur-lg " +
-              EASE_CSS +
-              (isOpen
-                ? " lg:min-h-[calc(196*var(--u))]"
-                : " lg:min-h-[calc(66*var(--u))]")
-            }
-          >
-            {/* the edge light on this row's top rule — and on the last row,
-                on the list's bottom rule too, which sits right under it */}
-            <span
-              aria-hidden
-              data-edge-light=""
-              className={"-top-px " + RULE_LIGHT}
-            />
-            {i === skills.length - 1 && (
-              <span
-                aria-hidden
-                data-edge-light=""
-                className={"top-full " + RULE_LIGHT}
-              />
-            )}
-
-            <button
-              type="button"
-              id={headId}
-              aria-expanded={isOpen}
-              aria-controls={panelId}
-              onClick={() => setOpen(i)}
-              className={
-                "group/head col-[1/3] row-start-1 grid grid-cols-[36px_1fr] items-start text-left after:absolute after:inset-0 focus-visible:outline-1 focus-visible:outline-offset-4 focus-visible:outline-white lg:grid-cols-[calc(68*var(--u))_1fr] " +
-                (isOpen ? "cursor-default" : "cursor-pointer")
-              }
+      <div className="relative px-[calc(32*var(--u))] pt-[calc(32*var(--u))] pb-[calc(12*var(--u))]">
+        <h3 data-stack="" className={CAPTION}>
+          What I do
+        </h3>
+        <ul className="mt-[calc(16*var(--u))]">
+          {skills.map(({ skill, description }, i) => (
+            <li
+              // a group item carries no id of its own; position is the row
+              key={i}
+              data-stack=""
+              className="grid grid-cols-[max(28px,calc(40*var(--u)))_minmax(0,1fr)] items-center gap-x-[calc(20*var(--u))] border-t border-white/20 py-[calc(20*var(--u))]"
             >
-              {/* The row's solid, where a number would go. It takes the
-                  name's font size so `em` is the name's: 1.5em square, pulled
-                  back by 0.15em top and bottom, centres it on the name's first
-                  1.2em line without making that line any taller. From `lg`
-                  it's 1.9em, pulled back 0.35em, with a lighter line so the
-                  stroke stays near a pixel at the larger size. */}
               <SolidIcon
                 kind={solidForRow(i)}
                 seed={i}
-                strokeWidth={0.9}
-                className={
-                  "-my-[0.15em] size-[1.5em] text-[max(14px,calc(20*var(--u)))] transition-colors duration-500 lg:-my-[0.35em] lg:size-[1.9em] lg:stroke-[1.2] " +
-                  EASE_CSS +
-                  (isOpen
-                    ? " text-white"
-                    : " text-white/50 group-hover/head:text-white")
-                }
+                strokeWidth={0.7}
+                className="size-[max(28px,calc(40*var(--u)))] text-white"
               />
-              <span
-                className={
-                  "font-display text-[max(14px,calc(20*var(--u)))] leading-[1.2] font-extrabold tracking-[0.06em] uppercase transition-[color,translate] duration-500 " +
-                  EASE_CSS +
-                  (isOpen
-                    ? " text-white"
-                    : " text-white/70 group-hover/head:translate-x-1.5 group-hover/head:text-white")
-                }
-              >
-                {skill}
-              </span>
-            </button>
-
-            {/* the plus, which turns to a cross while its row is open */}
-            <span
-              aria-hidden
-              className={
-                "relative col-start-3 row-start-1 mt-[calc(4*var(--u))] size-[14px] justify-self-end transition-transform duration-500 before:absolute before:inset-x-0 before:top-1/2 before:-mt-[0.75px] before:h-[1.5px] before:bg-white after:absolute after:inset-x-0 after:top-1/2 after:-mt-[0.75px] after:h-[1.5px] after:rotate-90 after:bg-white lg:size-[calc(16*var(--u))] " +
-                EASE_CSS +
-                (isOpen ? " rotate-45" : "")
-              }
-            />
-
-            <div
-              id={panelId}
-              role="region"
-              aria-labelledby={headId}
-              inert={!isOpen}
-              className={
-                "col-[2/4] row-start-2 grid transition-[grid-template-rows] duration-600 " +
-                EASE_CSS +
-                (isOpen ? " grid-rows-[1fr]" : " grid-rows-[0fr]")
-              }
-            >
-              <div className="min-h-0 overflow-hidden">
-                {/* the description and the tags are this div's children, so
-                    the entrance staggers them one after the other */}
-                <div
-                  className={
-                    "pt-3 transition-opacity duration-350 lg:pt-[calc(16*var(--u))] " +
-                    (isOpen ? "opacity-100 delay-150" : "opacity-0")
-                  }
-                >
-                  {description && (
-                    <p className="max-w-[46ch] text-[max(12px,calc(15*var(--u)))] leading-[1.4] text-white/65 lg:max-w-[calc(440*var(--u))]">
-                      {description}
-                    </p>
-                  )}
-                  {tagList.length > 0 && (
-                    <ul className="mt-[calc(14*var(--u))] flex max-w-[46ch] flex-wrap gap-[calc(8*var(--u))] lg:max-w-[calc(440*var(--u))]">
-                      {tagList.map((tag) => (
-                        <li
-                          key={tag}
-                          className="rounded-full border border-white/50 px-[1.1em] py-[0.55em] text-[max(9.5px,calc(11*var(--u)))] tracking-[0.07em] whitespace-nowrap text-white/80 uppercase"
-                        >
-                          {tag}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
+              <div>
+                <p className="font-display text-[max(14px,calc(20*var(--u)))] leading-[1.2] font-extrabold tracking-[0.1em] text-white uppercase">
+                  {skill}
+                </p>
+                {description && (
+                  <p className={"mt-[calc(6*var(--u))] lg:line-clamp-2 " + NOTE}>
+                    {description}
+                  </p>
+                )}
               </div>
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }
 
@@ -955,14 +968,13 @@ function Services({
 export default function AboutContent({
   sectionRef,
   title,
+  description,
   numbers,
   skills,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const clusterRef = useRef<HTMLDivElement>(null);
 
   useArrival(rootRef);
-  useEdgeLight(clusterRef);
 
   /**
    * Re-measure the two page positions <Scene /> is placed from whenever the
@@ -1007,21 +1019,7 @@ export default function AboutContent({
     };
   }, [sectionRef]);
 
-  // The cluster is drawn for at most four cards, one per corner; say so in
-  // development rather than silently dropping the rest.
-  useEffect(() => {
-    if (process.env.NODE_ENV === "production") return;
-    if (numbers.length > STAT_CORNERS.length) {
-      console.warn(
-        `<AboutContent />: ${numbers.length} stats, but the card cluster has ` +
-          `${STAT_CORNERS.length} corners — only the first ` +
-          `${STAT_CORNERS.length} are shown.`,
-      );
-    }
-  }, [numbers.length]);
-
-  const stats = numbers.slice(0, STAT_CORNERS.length);
-  const metaIcon = "size-[1.6em] shrink-0 -order-1 text-white lg:order-2";
+  const metaIcon = "size-[max(20px,calc(24*var(--u)))] shrink-0 text-white";
 
   return (
     <div
@@ -1035,7 +1033,7 @@ export default function AboutContent({
       // Below `lg` a flex column — which the foot pull on the last block
       // depends on. From `lg` up one screen, and the size container `--u` is
       // measured against. Transparent to the pointer either way, so the drags
-      // that reach the head underneath aren't swallowed; the services opt back
+      // that reach the head underneath aren't swallowed; the cards opt back
       // in.
       className="pointer-events-none relative flex flex-col gap-11 px-(--block-inset) pt-10 [--u:0.75px] lg:block lg:h-screen lg:p-0 lg:[container-type:size] lg:[--u:min(calc(100cqw/1906),calc(100cqh/947))]"
     >
@@ -1043,17 +1041,29 @@ export default function AboutContent({
           it, so the section's heading lives here */}
       <h2 className="sr-only">About</h2>
 
-      {/* — the headline, top left ---------------------------------------- */}
+      {/* — the intro, top left ------------------------------------------- */}
       {/* A Text field is one line in the editor, so the line breaks are the
           width's to make. `pre-line` is there for an author who does put a
           newline in. */}
-      {title && (
-        <p
-          data-arrive="headline"
-          className="font-display text-[clamp(1.5rem,4.6vw,2.125rem)] leading-[1.12] font-extrabold tracking-[0.01em] whitespace-pre-line text-white uppercase lg:absolute lg:top-[10.35%] lg:left-[4.565%] lg:w-[calc(600*var(--u))] lg:text-[calc(30*var(--u))]"
-        >
-          {title}
-        </p>
+      {(title || description) && (
+        <div className="flex flex-col gap-5 lg:absolute lg:top-[24.8%] lg:left-[4.25%] lg:w-[calc(540*var(--u))] lg:gap-[calc(32*var(--u))]">
+          {title && (
+            <p
+              data-arrive="headline"
+              className="font-display text-[clamp(1.5rem,4.6vw,2.125rem)] leading-[1.3] font-extrabold whitespace-pre-line text-white uppercase lg:text-[calc(32*var(--u))] lg:leading-[1.45]"
+            >
+              {title}
+            </p>
+          )}
+          {description && (
+            <p
+              data-arrive="description"
+              className="text-[max(15px,calc(20*var(--u)))] leading-[1.45] whitespace-pre-line text-white/64"
+            >
+              {description}
+            </p>
+          )}
+        </div>
       )}
 
       {/* The hole the head sits in below `lg`: <Scene /> puts the face on
@@ -1067,82 +1077,37 @@ export default function AboutContent({
         className="h-[68vh] w-full shrink-0 lg:hidden"
       />
 
-      {/* — the stat cards, bottom left ----------------------------------- */}
-      {/* Hung from the same line as the meta list opposite (the design's 808
-          of 947), so their feet agree on any window shape. */}
-      {stats.length > 0 && (
-        <div
-          ref={clusterRef}
-          data-arrive="cards"
-          className="@container relative aspect-[514/372] w-full max-w-[514px] shrink-0 [--k:calc(100cqw/514)] lg:absolute lg:bottom-[14.68%] lg:left-[4.565%] lg:w-[calc(514*var(--u))] lg:max-w-none"
-        >
-          {/* the notched shapes, in the unit square — see {@link CLIP} */}
-          <svg aria-hidden className="absolute size-0">
-            <defs>
-              {STAT_CORNERS.map((c) => (
-                <clipPath
-                  key={c}
-                  id={clipId(c)}
-                  clipPathUnits="objectBoundingBox"
-                >
-                  <path d={CLIP[c]} />
-                </clipPath>
-              ))}
-            </defs>
-          </svg>
+      {/* — the highlights, over the skull -------------------------------- */}
+      {numbers.length > 0 && <Highlights numbers={numbers} />}
 
-          <ul aria-label="Highlights" className="absolute inset-0">
-            {stats.map(({ number, label }, i) => (
-              <StatCard
-                key={i}
-                corner={STAT_CORNERS[i]}
-                number={number}
-                label={label}
-              />
-            ))}
-          </ul>
-
-          {/* the fifth solid, turning in the gap the notches leave, and
-              drawn after the pointer like the hero's ring — see ./Magnet */}
-          <Magnet
-            data-stat-solid=""
-            strength={8}
-            className="group absolute top-1/2 left-1/2 -mt-[calc(52*var(--k))] -ml-[calc(52*var(--k))] size-[calc(104*var(--k))] flex items-center justify-center"
-          >
-            <SolidIcon
-              kind="dodecahedron"
-              seed={4}
-              strokeWidth={0.55}
-              className="size-20 text-white opacity-50 transition-opacity duration-300 group-data-active:opacity-100"
-            />
-          </Magnet>
-        </div>
-      )}
-
-      {/* — the services, top right --------------------------------------- */}
+      {/* — the services, bottom right ------------------------------------ */}
       {skills.length > 0 && <Services skills={skills} />}
 
-      {/* — where, when and since, bottom right --------------------------- */}
+      {/* — where, when and since, bottom left ---------------------------- */}
       {/* The last block below `lg`, so it carries the nav's clearance and the
           foot pull — see {@link NAV_CLEAR_SM} and {@link FOOT_PULL_SM}. From
-          `lg` up it is placed, and neither applies. */}
+          `lg` up it stands on the foot line the services card does, and
+          neither applies. */}
       <ul
         data-arrive="meta"
-        className="grid shrink-0 justify-items-start gap-3 pb-(--nav-clear-sm) -mb-(--foot-pull-sm) text-xs tracking-[0.14em] text-white/88 uppercase lg:absolute lg:right-[4.565%] lg:bottom-[14.68%] lg:mb-0 lg:justify-items-end lg:gap-[calc(14*var(--u))] lg:pb-0 lg:text-[max(11px,calc(14*var(--u)))]"
+        className={
+          "grid shrink-0 justify-items-start gap-[max(10px,calc(12*var(--u)))] pb-(--nav-clear-sm) -mb-(--foot-pull-sm) lg:absolute lg:bottom-[13.5%] lg:left-[4.25%] lg:mb-0 lg:pb-0 " +
+          CAPTION
+        }
       >
-        <li className="flex items-center gap-[1em] whitespace-nowrap">
-          <span>born in brazil / based in london</span>
+        <li className="flex items-center gap-[max(12px,calc(16*var(--u)))] whitespace-nowrap">
           <GlobeIcon className={metaIcon} />
+          <span>born in brazil / based in london</span>
         </li>
-        <li className="flex items-center gap-[1em] whitespace-nowrap">
+        <li className="flex items-center gap-[max(12px,calc(16*var(--u)))] whitespace-nowrap">
+          <PrismIcon className={metaIcon} />
           <span>
             local time <LocalTime />
           </span>
-          <PrismIcon className={metaIcon} />
         </li>
-        <li className="flex items-center gap-[1em] whitespace-nowrap">
-          <span>since 1993</span>
+        <li className="flex items-center gap-[max(12px,calc(16*var(--u)))] whitespace-nowrap">
           <StarIcon className={metaIcon} />
+          <span>since 1993</span>
         </li>
       </ul>
     </div>

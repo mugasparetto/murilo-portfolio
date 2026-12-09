@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 /**
  * The solids the site draws — the sky's field in <Sky /> and, at icon size,
- * the About section's services and the one between its stat cards.
+ * the About section's services.
  *
  * They live here rather than in either of those because "the same solids"
  * has to stay literally true: the icons are a projection of these very
@@ -13,15 +13,11 @@ export type SolidKind =
   | "pyramid"
   | "icosahedron"
   | "octahedron"
-  | "tetrahedron"
-  | "dodecahedron";
+  | "tetrahedron";
 
 /**
  * Ordered, so anything that wants "a different solid each time" can index into
  * it and get a stable answer.
- *
- * The dodecahedron is a kind but not in this list: only the About section's
- * stat cards draw it, and the sky picks its kinds by name.
  */
 export const SOLID_KINDS: readonly SolidKind[] = [
   "pyramid",
@@ -50,7 +46,6 @@ export function createSolidGeometries(): Record<
     icosahedron: new THREE.IcosahedronGeometry(1, 0),
     octahedron: new THREE.OctahedronGeometry(1, 0),
     tetrahedron: new THREE.TetrahedronGeometry(1, 0),
-    dodecahedron: new THREE.DodecahedronGeometry(1, 0),
   };
 }
 

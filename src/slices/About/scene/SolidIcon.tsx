@@ -6,8 +6,8 @@ import { SolidKind, solidWireframe } from "@/app/components/solids";
 import { aboutOnScreen, onAboutVisibility } from "./aboutVisibility";
 
 /**
- * One of the sky's solids, turning, as an SVG — one per service in the About
- * section's accordion, and the dodecahedron between its stat cards.
+ * One of the sky's solids, turning, as an SVG — one per service on the About
+ * section's "what I do" card.
  *
  * It's a drawing rather than another thing on the canvas: these are DOM on
  * ordinary DOM, and a <Canvas /> per row would mean a WebGL
@@ -23,8 +23,8 @@ import { aboutOnScreen, onAboutVisibility } from "./aboutVisibility";
  * ── How the hidden edges go ───────────────────────────────────────────────
  *
  * In the sky the solids are black-filled, so the far side of one is simply
- * painted over. A fill would be wrong here — the rows are translucent black
- * over the face behind them — so the far edges are dropped instead of covered:
+ * painted over. A fill would be wrong here — an icon takes no colour of its own
+ * onto the card it sits on — so the far edges are dropped instead of covered:
  * every one of these solids is convex, which makes an edge visible exactly
  * when one of the two faces meeting along it turns towards the eye. Same
  * picture, nothing opaque needed.
@@ -69,15 +69,15 @@ const rnd = (i: number, salt: number) =>
   fract(Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453123);
 
 /**
- * The services' solids, in the design's order: four of the five Platonic
- * solids, one per service, with the fifth — the dodecahedron — kept for the
- * stat cards. A fifth service starts the list again.
+ * The services' solids: the hero sky's four, in the order <Sky /> lists them,
+ * one per service, so the list is drawn from the shapes the page opened on. A
+ * fifth service starts the list again.
  */
 const SERVICE_SOLIDS: readonly SolidKind[] = [
-  "tetrahedron",
   "cube",
-  "octahedron",
   "icosahedron",
+  "pyramid",
+  "octahedron",
 ];
 
 /** The solid on service row `i`. */
@@ -243,7 +243,7 @@ type Props = {
   seed?: number;
   /**
    * Hold the current pose and leave the ticker. For a solid that is on the
-   * page but can't be seen — one in a closed accordion row. It picks up from
+   * page but can't be seen, such as one in a collapsed panel. It picks up from
    * where it stopped: each icon turns by the time it has spent subscribed,
    * not by the shared ticker's clock.
    */
