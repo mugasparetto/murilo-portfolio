@@ -1,5 +1,11 @@
 import * as THREE from "three";
 
+import {
+  doorPatternChunk,
+  hexToLinearVec3,
+} from "@/app/components/fluidShader";
+import { defaultParams } from "@/slices/Hero/scene-core/params";
+
 import { TUNNEL } from "./presets";
 
 /**
@@ -311,17 +317,44 @@ const FLUID_VERT = /* glsl */ `
 `;
 
 /**
- * Domain-warped value noise: two rounds of fbm feeding the offset of the next,
- * which is what gives it the folded, liquid look instead of the cloudy look of
- * plain fbm.
+ * The pool's dials.
  *
- * The same shader runs on the pool surface ahead of you and on the pane that
- * covers the frame once you are through it, so crossing over does not change
- * the material — only which of the two you are looking at.
+ * `zoom` is how close in each material sits to the door's pattern: 1 shows
+ * one door-width of it (two units) across the disc, or up the screen on the
+ * pane; 2 is twice as close, so its swirls are twice the size; 0.5 shows twice
+ * as much, finer. The two are separate so the crossing can be matched by eye:
+ * the disc is seen from further off than the pane, so the same zoom on both
+ * reads as a jump in scale at the surface.
+ */
+export const POOL = {
+  /** the surface ahead of you */
+  poolZoom: 0.6,
+  /** the pane that covers the frame once you are under */
+  washZoom: 1,
+};
+
+/**
+ * The pool, in the hero door's material: the same pattern, palette and
+ * intensity (`doorPattern` in app/components/fluidShader), so the tunnel ends
+ * on the door the page opened with. Past 1 like the door, so the bloom takes
+ * it the same way.
  *
- * The pool goes into the distance through the tunnel's own fade (`FOG`), so it
- * is there from as far off as the walls are and dims with them. The pane hangs
- * at a fixed distance past `fogNear`, so it has none.
+ * The same shader runs on the pool's surface ahead of you and on the pane that
+ * covers the frame once you are through it, on the same clock, so crossing
+ * over does not change the material — only which of the two you are looking
+ * at. How much of the pattern each shows is its `uZoom` — see {@link POOL}.
+ * On the pane the width follows the screen's shape (`uAspect`).
+ *
+ * `STIR` is the door's pointer fluid: the disc samples a sim the pointer
+ * paints (`iFluid`, see ../scene/PoolFluid) and pushes the pattern by its
+ * velocity exactly as the door does, in the pattern's own units. Without the
+ * define, or with no sim bound, the pattern is still — as the door is.
+ *
+ * Only the edges differ from the door's. The disc's rim (`uRim` 1) is
+ * feathered into the walls round it, and it goes into the distance through the
+ * tunnel's own fade (`FOG`), so it is there from as far off as the walls are
+ * and dims with them. The pane hangs at a fixed distance past `fogNear`, so it
+ * has none.
  */
 const FLUID_FRAG = /* glsl */ `
   #ifdef FOG
@@ -332,46 +365,23 @@ const FLUID_FRAG = /* glsl */ `
   uniform float uFade;
   uniform float uAspect;
   uniform float uRim;
-  uniform float uScale;
+  uniform float uZoom;
+  #ifdef STIR
+  uniform sampler2D iFluid;
+  uniform float uDistortionAmount;
+  #endif
   varying vec2 vUv;
-
-  float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-  }
-
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-  }
-
-  float fbm(vec2 p) {
-    float v = 0.0, a = 0.5;
-    mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-    for (int i = 0; i < 5; i++) { v += a * noise(p); p = m * p; a *= 0.5; }
-    return v;
-  }
+  ${doorPatternChunk}
 
   void main() {
     vec2 uv = (vUv - 0.5) * vec2(uAspect, 1.0);
-    vec2 p = uv * uScale;
-    float t = uTime * 0.13;
+    vec2 p = uv * 2.0 / uZoom;
+    #ifdef STIR
+    p += texture2D(iFluid, vUv).xy * (0.5 * uDistortionAmount);
+    #endif
+    vec3 col = doorPattern(p, uTime);
 
-    vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t * 0.6));
-    vec2 r = vec2(fbm(p + 3.0 * q + vec2(1.7, 9.2) + t * 0.5),
-                  fbm(p + 3.0 * q + vec2(8.3, 2.8) - t * 0.35));
-    float f = fbm(p + 3.5 * r);
-
-    vec3 col = mix(vec3(0.012, 0.043, 0.106), vec3(0.031, 0.161, 0.361), smoothstep(0.20, 0.62, f));
-    col = mix(col, vec3(0.114, 0.451, 0.741), smoothstep(0.55, 0.88, f));
-    col = mix(col, vec3(0.498, 0.890, 1.000),
-              smoothstep(0.74, 1.00, f) * (0.30 + 0.70 * clamp(length(r), 0.0, 1.0)));
-
-    float d = length(uv);
-    col *= 1.0 - 0.50 * smoothstep(0.25, 0.80, d);
-
-    float a = uFade * mix(1.0, 1.0 - smoothstep(0.40, 0.50, d), uRim);
+    float a = uFade * mix(1.0, 1.0 - smoothstep(0.40, 0.50, length(uv)), uRim);
     #ifdef FOG
     ${FADE_FACTOR}
     a *= fade;
@@ -380,18 +390,42 @@ const FLUID_FRAG = /* glsl */ `
   }
 `;
 
-export function makeFluidMaterial(rim: number, scale: number, fog = false) {
+type FluidOptions = {
+  /** 1 feathers the edge into a circle — the disc; 0 fills the quad */
+  rim: number;
+  /** see {@link POOL} */
+  zoom: number;
+  /** goes into the distance with the tunnel */
+  fog?: boolean;
+  /** takes the pointer's fluid in `iFluid` */
+  stir?: boolean;
+};
+
+export function makeFluidMaterial({ rim, zoom, fog, stir }: FluidOptions) {
+  const defines: Record<string, string> = {};
+  if (fog) defines.FOG = "";
+  if (stir) defines.STIR = "";
+
   return new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
       uFade: { value: 0 },
       uAspect: { value: 1 },
       uRim: { value: rim },
-      uScale: { value: scale },
+      uZoom: { value: zoom },
+      iFluid: { value: null as THREE.Texture | null },
+      uDistortionAmount: { value: defaultParams.distortionAmount },
+      uSeed: { value: 0 },
+      uColor1: { value: hexToLinearVec3(defaultParams.color1) },
+      uColor2: { value: hexToLinearVec3(defaultParams.color2) },
+      uColor3: { value: hexToLinearVec3(defaultParams.color3) },
+      uColor4: { value: hexToLinearVec3(defaultParams.color4) },
+      uColorIntensity: { value: defaultParams.colorIntensity },
+      uSoftness: { value: defaultParams.softness },
       uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
       uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
     },
-    defines: fog ? { FOG: "" } : {},
+    defines,
     vertexShader: FLUID_VERT,
     fragmentShader: FLUID_FRAG,
     transparent: true,

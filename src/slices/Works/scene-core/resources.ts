@@ -14,6 +14,7 @@ import {
   makePaperMaterial,
   makePosterMaterial,
   makeShellMaterial,
+  POOL,
 } from "./tunnelShader";
 
 /**
@@ -51,7 +52,7 @@ export type TunnelResources = {
   gridMat: THREE.ShaderMaterial;
   shellMat: THREE.ShaderMaterial;
 
-  /** the fluid, on the disc ahead of you and on the pane once you are through */
+  /** the hero door's material, on the disc ahead of you and on the pane once you are through */
   poolMat: THREE.ShaderMaterial;
   washMat: THREE.ShaderMaterial;
 
@@ -139,12 +140,20 @@ export function tunnelResources(
     };
   }
 
-  // Always all there: the tunnel's fog is the only thing that takes it into
-  // the distance, the same as the walls round it.
-  const poolMat = makeFluidMaterial(1, 2.4, true);
+  // Both in the hero door's material — see `makeFluidMaterial`.
+  //
+  // The disc is always all there: the tunnel's fog is the only thing that takes
+  // it into the distance, the same as the walls round it.
+  // it alone takes the pointer, on screens that have one — see ../scene/PoolFluid
+  const poolMat = makeFluidMaterial({
+    rim: 1,
+    zoom: POOL.poolZoom,
+    fog: true,
+    stir: true,
+  });
   poolMat.uniforms.uFade.value = 1;
 
-  const washMat = makeFluidMaterial(0, 3.4);
+  const washMat = makeFluidMaterial({ rim: 0, zoom: POOL.washZoom });
   // it hangs a hundred units in front of the camera and is the last thing drawn,
   // so it has nothing to test against and nothing to write for
   washMat.depthTest = false;

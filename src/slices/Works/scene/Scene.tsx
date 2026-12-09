@@ -4,8 +4,11 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 
+import { hexToLinearVec3 } from "@/app/components/fluidShader";
 import { ABOUT_POSE } from "@/app/components/poses";
+import { useCoarsePointer } from "@/app/hooks/pointer";
 import { useScrollY } from "@/app/hooks/ScrollY";
+import { defaultParams } from "@/slices/Hero/scene-core/params";
 
 import { visibleRange } from "../scene-core/geometry";
 import {
@@ -26,6 +29,7 @@ import { flight } from "./flight";
 import { useCompactFlight } from "./flightPace";
 import HudDriver from "./HudDriver";
 import Paper from "./Paper";
+import PoolFluid from "./PoolFluid";
 import Posters from "./Posters";
 import Scrim from "./Scrim";
 import WorksTitle from "./WorksTitle";
@@ -91,8 +95,18 @@ const ABOUT_EYE = new THREE.Vector3(...ABOUT_POSE.position);
 const WASH_DIST = 120;
 
 const BLACK = new THREE.Color(0x000000);
-/** the water glowing back up the last stretch of tunnel */
-const POOL_TINT = new THREE.Color(0x07203c);
+
+/**
+ * The pool glowing back up the last stretch of tunnel: the door's pink
+ * (`color3`), which is what the middle of its pattern settles on, taken down
+ * to the brightness of a glow — its brightest channel at 0.045 linear, where
+ * the old water's blue sat.
+ */
+const POOL_TINT = (() => {
+  const pink = hexToLinearVec3(defaultParams.color3);
+  const k = 0.045 / Math.max(pink.x, pink.y, pink.z, 1e-6);
+  return new THREE.Color(pink.x * k, pink.y * k, pink.z * k);
+})();
 
 /**
  * `count` is how many works Prismic sent: the tunnel is built for exactly that
@@ -113,6 +127,11 @@ export default function Scene({
   // materials and the reason they live outside React all are.
   const compact = useCompactFlight();
   const res = tunnelResources(radial, count, compact);
+
+  // the pool's surface takes the pointer as the door does: not to a finger,
+  // and not below `lg` — see ./PoolFluid
+  const coarse = useCoarsePointer();
+  const stirPool = !compact && !coarse;
 
   const { scrollY } = useScrollY();
   const gl = useThree((s) => s.gl);
@@ -137,6 +156,7 @@ export default function Scene({
 
   const root = useRef<THREE.Group>(null);
   const wash = useRef<THREE.Mesh>(null);
+  const disc = useRef<THREE.Mesh>(null);
   const tinted = useRef(false);
 
   const scratch = useMemo(
@@ -406,6 +426,7 @@ export default function Scene({
         // a disc filling the tube's cross-section. It writes depth too, so it
         // hides the tunnel beyond it while near rings still draw in front of it
         <mesh
+          ref={disc}
           material={res.poolMat}
           position={res.poolFrame.position}
           quaternion={res.poolFrame.quaternion}
@@ -431,6 +452,8 @@ export default function Scene({
       >
         <planeGeometry args={[1, 1]} />
       </mesh>
+
+      {stirPool && res.poolFrame && <PoolFluid radial={radial} count={count} disc={disc} />}
 
       <Posters radial={radial} count={count} images={images} />
       <Scrim />

@@ -10,6 +10,7 @@ import {
   displayVertexShader,
   fluidShader,
   displayShader,
+  hexToLinearVec3,
 } from "./fluidShader";
 
 export type FluidConfig = {
@@ -26,14 +27,6 @@ export type FluidConfig = {
   colorIntensity: number;
   softness: number;
 };
-
-// utils
-function hexToLinearVec3(hex: string) {
-  const c = new THREE.Color(hex);
-  // Convert from sRGB (hex) to linear, because ShaderMaterial expects linear
-  c.convertSRGBToLinear();
-  return new THREE.Vector3(c.r, c.g, c.b);
-}
 
 type Props = {
   /** Your config values */
