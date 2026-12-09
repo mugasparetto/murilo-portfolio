@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ComponentProps,
   CSSProperties,
   KeyboardEvent,
   RefObject,
@@ -102,8 +103,36 @@ const CAPTION =
   "text-[max(11px,calc(14*var(--u)))] leading-[1.2] tracking-[0.1em] text-[#e8e8e8] uppercase";
 
 /** The quiet sentence under a stat or a service. */
-const NOTE =
-  "text-[max(12px,calc(14*var(--u)))] leading-[1.4] text-white/64";
+const NOTE = "text-[max(12px,calc(14*var(--u)))] leading-[1.4] text-white/64";
+
+/**
+ * A rule and a label: the section's markers ("who i am" over the headline,
+ * "what i do" over the services), brought back from the earlier About.
+ *
+ * It was dimmed with `opacity` then; here the dimming is in the colours
+ * instead (the rule and the type at 72% white), because the arrival fades
+ * these in with `autoAlpha` and leaves an inline `opacity: 1` behind, which
+ * would beat an opacity class and light the marker up to full.
+ */
+function Eyebrow({ children, className, ...rest }: ComponentProps<"h3">) {
+  return (
+    <h3
+      {...rest}
+      className={
+        "flex items-center gap-[max(8px,calc(12*var(--u)))] " +
+        CAPTION +
+        " text-white/72" +
+        (className ? " " + className : "")
+      }
+    >
+      <span
+        aria-hidden
+        className="h-px w-[max(24px,calc(40*var(--u)))] shrink-0 bg-white/72"
+      />
+      <span>{children}</span>
+    </h3>
+  );
+}
 
 /* --------------------------------------------------------------------------
    The column's foot, below `lg`
@@ -268,7 +297,7 @@ function CardFrame({ light, plate }: { light: string; plate: string }) {
             <stop offset="1" stopColor="#fff" stopOpacity="0" />
           </radialGradient>
         </defs>
-        <path fill="none" stroke="currentColor" strokeWidth={1} />
+        <path fill="none" stroke="currentColor" strokeWidth={1.75} />
         <path
           fill="none"
           stroke={`url(#${light})`}
@@ -403,6 +432,9 @@ function LocalTime() {
  */
 const PHASES = {
   headline: 0,
+  // the eyebrow drops in as the paragraph rises, the two closing on the
+  // headline from either side
+  eyebrow: 0.55,
   description: 0.55,
   highlights: 0.8,
   services: 1.05,
@@ -479,6 +511,24 @@ function useArrival(root: RefObject<HTMLDivElement | null>) {
               },
             );
             parts.push({ phase: "headline", block: headline, tl });
+          }
+
+          // — the eyebrow, dropping into place above it
+          const eyebrow = block("eyebrow");
+          if (eyebrow) {
+            const tl = gsap.timeline({ paused });
+            tl.fromTo(
+              eyebrow,
+              { autoAlpha: 0, y: -16 },
+              {
+                autoAlpha: 1,
+                y: 0,
+                duration: 1,
+                ease: EASE,
+                clearProps: "transform",
+              },
+            );
+            parts.push({ phase: "eyebrow", block: eyebrow, tl });
           }
 
           // — the paragraph, settling in under it as one piece
@@ -674,8 +724,12 @@ function StarIcon({ className }: { className?: string }) {
 
 /**
  * The carousel's arrow, from the design's vector (node 1509-329): a triangle
- * pointing down, drawn as a ring. Hovered or focused, its fill comes up and it
- * reads as a solid one.
+ * pointing down, drawn as a ring, held back to 56% at rest. Hovered or focused,
+ * it comes up to full and its fill comes up with it, so it reads as a solid one.
+ *
+ * The dimming is the whole icon's opacity rather than a translucent colour, so
+ * the ring and the fill, which overlap, can't stack into a brighter band while
+ * the fill fades in.
  */
 function ArrowIcon({ up = false }: { up?: boolean }) {
   return (
@@ -683,7 +737,8 @@ function ArrowIcon({ up = false }: { up?: boolean }) {
       viewBox="0 0 16 14"
       aria-hidden
       className={
-        "block h-[max(12px,calc(14*var(--u)))] w-[max(14px,calc(16*var(--u)))] text-white" +
+        "block h-[max(12px,calc(14*var(--u)))] w-[max(14px,calc(16*var(--u)))] text-white opacity-56 transition-opacity duration-300 group-hover/arrow:opacity-100 group-focus-visible/arrow:opacity-100 " +
+        EASE_CSS +
         (up ? " rotate-180" : "")
       }
     >
@@ -869,7 +924,10 @@ function Highlights({
             >
               <ArrowIcon up />
             </button>
-            <div aria-hidden className="flex flex-col items-center gap-[calc(6*var(--u))]">
+            <div
+              aria-hidden
+              className="flex flex-col items-center gap-[calc(6*var(--u))]"
+            >
               {numbers.map((_, i) => (
                 <span
                   key={i}
@@ -926,9 +984,7 @@ function Services({
       <CardFrame light="about-edge-services" plate="bg-black" />
 
       <div className="relative px-[calc(32*var(--u))] pt-[calc(32*var(--u))] pb-[calc(12*var(--u))]">
-        <h3 data-stack="" className={CAPTION}>
-          What I do
-        </h3>
+        <Eyebrow data-stack="">What I do</Eyebrow>
         <ul className="mt-[calc(16*var(--u))]">
           {skills.map(({ skill, description }, i) => (
             <li
@@ -948,7 +1004,9 @@ function Services({
                   {skill}
                 </p>
                 {description && (
-                  <p className={"mt-[calc(6*var(--u))] lg:line-clamp-2 " + NOTE}>
+                  <p
+                    className={"mt-[calc(6*var(--u))] lg:line-clamp-2 " + NOTE}
+                  >
                     {description}
                   </p>
                 )}
@@ -1046,15 +1104,20 @@ export default function AboutContent({
           width's to make. `pre-line` is there for an author who does put a
           newline in. */}
       {(title || description) && (
-        <div className="flex flex-col gap-5 lg:absolute lg:top-[24.8%] lg:left-[4.25%] lg:w-[calc(540*var(--u))] lg:gap-[calc(32*var(--u))]">
-          {title && (
-            <p
-              data-arrive="headline"
-              className="font-display text-[clamp(1.5rem,4.6vw,2.125rem)] leading-[1.3] font-extrabold whitespace-pre-line text-white uppercase lg:text-[calc(32*var(--u))] lg:leading-[1.45]"
-            >
-              {title}
-            </p>
-          )}
+        // the top is pulled up by the eyebrow's height and its gap (17 + 16),
+        // so the headline stays on the design's 24.8%
+        <div className="flex flex-col gap-5 lg:absolute lg:top-[calc(24.8%-33*var(--u))] lg:left-[4.25%] lg:w-[calc(540*var(--u))] lg:gap-[calc(32*var(--u))]">
+          <div className="flex flex-col gap-[max(12px,calc(16*var(--u)))]">
+            <Eyebrow data-arrive="eyebrow">Who I am</Eyebrow>
+            {title && (
+              <p
+                data-arrive="headline"
+                className="font-display text-[clamp(1.5rem,4.6vw,2.125rem)] leading-[1.3] font-extrabold whitespace-pre-line text-white uppercase lg:text-[calc(32*var(--u))] lg:leading-[1.45]"
+              >
+                {title}
+              </p>
+            )}
+          </div>
           {description && (
             <p
               data-arrive="description"
