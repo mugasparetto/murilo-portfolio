@@ -441,6 +441,22 @@ const PHASES = {
   meta: 1.5,
 } as const;
 
+/**
+ * The column's order below `lg`, top to bottom, with how long after the block
+ * above starts each one may follow it, in seconds. A block plays once it is
+ * seen and that long after the one above it has started, so two that come up
+ * the page together, like the intro's three, still go in reading order rather
+ * than all at once.
+ */
+const STACK: { phase: keyof typeof PHASES; after: number }[] = [
+  { phase: "eyebrow", after: 0 },
+  { phase: "headline", after: 0.15 },
+  { phase: "description", after: 0.45 },
+  { phase: "highlights", after: 0.3 },
+  { phase: "services", after: 0.3 },
+  { phase: "meta", after: 0.3 },
+];
+
 /** The gap between two services rows stacking in. */
 const ROW_GAP = 0.16;
 
@@ -452,7 +468,10 @@ const ROW_GAP = 0.16;
  *
  * From `lg` up it is one entrance for the whole screen, played once most of the
  * section is in view, phase by phase — see {@link PHASES}. Below `lg` the
- * blocks are screens apart, so each plays its own part as it comes up the page.
+ * blocks are screens apart, so each plays its own part as it comes up the page,
+ * in stack order — see {@link STACK}. One already above the screen when a block
+ * below it is seen (a jump, a reload halfway down) is simply put in place, so
+ * it can't hold up the ones below.
  *
  * Once, and never in reverse: this is a section arriving, not a scroll effect.
  * Nothing at all for reduced motion — the copy is simply there.
@@ -472,7 +491,13 @@ function useArrival(root: RefObject<HTMLDivElement | null>) {
       const mm = gsap.matchMedia();
 
       mm.add(
-        { lg: LG_QUERY, reduce: "(prefers-reduced-motion: reduce)" },
+        // GSAP only calls this while at least one condition matches, so
+        // `below` is there to make it run at all under `lg`
+        {
+          lg: LG_QUERY,
+          below: `not all and ${LG_QUERY}`,
+          reduce: "(prefers-reduced-motion: reduce)",
+        },
         (ctx) => {
           const { lg, reduce } = ctx.conditions as {
             lg: boolean;
@@ -635,14 +660,12 @@ function useArrival(root: RefObject<HTMLDivElement | null>) {
             parts.push({ phase: "meta", block: meta, tl });
           }
 
-          let io: IntersectionObserver;
-
           if (lg) {
             // one entrance for the whole screen, phase by phase
             const all = gsap.timeline({ paused: true });
             parts.forEach(({ phase, tl }) => all.add(tl, PHASES[phase]));
 
-            io = new IntersectionObserver(
+            const io = new IntersectionObserver(
               ([entry]) => {
                 if (!entry.isIntersecting) return;
                 io.disconnect();
@@ -651,22 +674,62 @@ function useArrival(root: RefObject<HTMLDivElement | null>) {
               { threshold: 0.7 },
             );
             io.observe(el);
-          } else {
-            const byBlock = new Map(parts.map((p) => [p.block, p.tl]));
 
-            io = new IntersectionObserver(
-              (entries) =>
-                entries.forEach((entry) => {
-                  if (!entry.isIntersecting) return;
-                  io.unobserve(entry.target);
-                  byBlock.get(entry.target)?.play();
-                }),
-              { rootMargin: "0px 0px -12% 0px" },
-            );
-            parts.forEach(({ block }) => io.observe(block));
+            return () => io.disconnect();
           }
 
-          return () => io.disconnect();
+          // — below `lg`: down the column in stack order, each block as it's
+          // seen but never ahead of the one above it
+          const queue = STACK.flatMap(({ phase, after }) => {
+            const part = parts.find((p) => p.phase === phase);
+            return part ? [{ ...part, after }] : [];
+          });
+          const seen = new Set<Element>();
+          let next = 0;
+          let lastStart = -Infinity;
+          let timer = 0;
+
+          const pump = () => {
+            timer = 0;
+            while (next < queue.length) {
+              const { block, tl, after } = queue[next];
+              if (!seen.has(block)) {
+                // Already above the screen: jumped past without ever being in
+                // view, which the observer never reports. Put in place, so it
+                // can't hold up the blocks below.
+                if (block.getBoundingClientRect().bottom > 0) return;
+                io.unobserve(block);
+                tl.progress(1);
+              } else {
+                const wait = lastStart + after * 1000 - performance.now();
+                if (wait > 0) {
+                  timer = window.setTimeout(pump, wait);
+                  return;
+                }
+                tl.play();
+                lastStart = performance.now();
+              }
+              next++;
+            }
+          };
+
+          const io = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((entry) => {
+                if (!entry.isIntersecting) return;
+                seen.add(entry.target);
+                io.unobserve(entry.target);
+              });
+              if (!timer) pump();
+            },
+            { rootMargin: "0px 0px -12% 0px" },
+          );
+          queue.forEach(({ block }) => io.observe(block));
+
+          return () => {
+            io.disconnect();
+            clearTimeout(timer);
+          };
         },
       );
 
