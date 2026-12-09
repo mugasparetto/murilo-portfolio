@@ -957,6 +957,14 @@ function Highlights({
 }
 
 /**
+ * A services row's contents easing right while the row is hovered. It moves
+ * the `translate` property, which leaves the `transform` the arrival animates
+ * free.
+ */
+const ROW_SHIFT =
+  "transition-[translate] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/row:translate-x-[calc(12*var(--u))] motion-reduce:transition-none";
+
+/**
  * The services: a card with a row per service, each led by one of the hero
  * sky's solids turning, its name, and a line on what it is.
  *
@@ -994,15 +1002,17 @@ function Services({
               // a group item carries no id of its own; position is the row
               key={i}
               data-stack=""
-              className="grid grid-cols-[max(28px,calc(40*var(--u)))_minmax(0,1fr)] items-center gap-x-[calc(20*var(--u))] border-t border-white/20 py-[calc(20*var(--u))]"
+              // on hover the row's contents slide right, the solid first and
+              // its words a beat behind; the rule above the row stays put
+              className="group/row grid grid-cols-[max(28px,calc(40*var(--u)))_minmax(0,1fr)] items-center gap-x-[calc(20*var(--u))] border-t border-white/20 py-[calc(20*var(--u))]"
             >
               <SolidIcon
                 kind={solidForRow(i)}
                 seed={i}
                 strokeWidth={0.7}
-                className="size-[max(28px,calc(40*var(--u)))] text-white"
+                className={"size-[max(28px,calc(40*var(--u)))] text-white " + ROW_SHIFT}
               />
-              <div>
+              <div className={ROW_SHIFT + " delay-[40ms]"}>
                 <p className="font-display text-[max(14px,calc(20*var(--u)))] leading-[1.2] font-extrabold tracking-[0.1em] text-white uppercase">
                   {skill}
                 </p>
