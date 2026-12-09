@@ -176,7 +176,7 @@ export function hudLayout(
   const hit = layouts.get(key);
   if (hit) return hit;
 
-  const path = tunnelPath(count);
+  const path = tunnelPath(count, compact);
   const curl = path.segs.find((seg) => seg.wrap1 > seg.wrap0);
   /** section progress at a spine distance — flightDistance's inverse */
   const progressAt = (s: number) => {

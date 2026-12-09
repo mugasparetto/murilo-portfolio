@@ -8,7 +8,7 @@ import { smoothstep } from "../scene-core/path";
 import { posterOnScreen, tunnelResources } from "../scene-core/resources";
 import { detailScroll, tickDetailScroll } from "./detailScroll";
 import { flight } from "./flight";
-import { compactFlight } from "./flightPace";
+import { useCompactFlight } from "./flightPace";
 import { cover } from "./Posters";
 import { paper, settlePaper } from "./workDetail";
 
@@ -122,6 +122,7 @@ export default function Paper({
   count: number;
 }) {
   const size = useThree((s) => s.size);
+  const compact = useCompactFlight();
 
   const scratch = useMemo(
     () => ({
@@ -167,15 +168,14 @@ export default function Paper({
   // Whatever is off the wall goes back on it with this node.
   useEffect(
     () => () => {
-      const live = tunnelResources(radial, count);
+      const live = tunnelResources(radial, count, compact);
       if (!live) return;
       live.paperMesh.visible = false;
-      const compact = compactFlight();
       live.posterMeshes.forEach((mesh, k) => {
         mesh.visible = posterOnScreen(live.build.patches[k], compact);
       });
     },
-    [radial, count],
+    [radial, count, compact],
   );
 
   useFrame((state, delta) => {
@@ -183,7 +183,7 @@ export default function Paper({
     // panel is painted in this same frame — see ./detailScroll.
     tickDetailScroll(state.clock.elapsedTime * 1000);
 
-    const live = tunnelResources(radial, count);
+    const live = tunnelResources(radial, count, compact);
     if (!live) return;
 
     const { paperMesh: mesh, paperMat: mat, posterMeshes, posterMats } = live;
@@ -205,7 +205,6 @@ export default function Paper({
     if (paper.t === 0) m.grabFor = -1;
 
     // the posters this screen hangs — see `posterOnScreen`
-    const compact = compactFlight();
 
     let i = -1;
     if (paper.work >= 0) {
@@ -381,7 +380,7 @@ export default function Paper({
     u.uShade.value = SHADE * smoothstep(t / 0.15);
   }, 0.6);
 
-  const live = tunnelResources(radial, count);
+  const live = tunnelResources(radial, count, compact);
   if (!live) return null;
 
   // the mesh outlives this node — see ../scene-core/resources
