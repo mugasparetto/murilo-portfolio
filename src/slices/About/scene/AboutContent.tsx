@@ -16,6 +16,7 @@ import SplitText from "gsap/SplitText";
 import { useGSAP } from "@gsap/react";
 
 import Magnet from "./Magnet";
+import { useEdgeLight } from "./edgeLight";
 import SolidIcon, { solidForRow } from "./SolidIcon";
 import { measureAboutExit, publishAboutExit } from "./aboutExit";
 import { measureFaceSlot, publishFaceSlot } from "./faceSlot";
@@ -271,6 +272,24 @@ const CLIP = Object.fromEntries(
 
 /** There is only ever one About section, so the clip paths' ids can be fixed. */
 const clipId = (notch: Corner) => `about-notch-${notch}`;
+
+/** …and so can the edge lights' — see ./edgeLight. */
+const edgeId = (corner: Corner) => `about-edge-${corner}`;
+
+/** The edge light's radius, in the card's own units (it is 248 wide). */
+const EDGE_LIGHT_R = 170;
+
+/**
+ * The same light on the services' rules, as CSS: a 1px line laid over a row's
+ * border, painted with a gradient centred on the pointer (`--lx`/`--ly`, set by
+ * ./edgeLight) and shown while the list is lit. The radius is the cards' light
+ * in proportion to the list's 600 design px; the stops are the cards' own (see
+ * the `<radialGradient>` in StatCard) — change one, change both.
+ */
+const RULE_LIGHT =
+  "pointer-events-none absolute inset-x-0 h-px transition-opacity duration-500 " +
+  "opacity-[var(--edge-lit,0)] " +
+  "bg-[radial-gradient(circle_calc(240*var(--u))_at_var(--lx,-9999px)_var(--ly,-9999px),#fff,rgba(255,255,255,0.75)_45%,transparent)]";
 
 /** Where a card sits in the cluster, and which corner its copy hangs in. */
 const CARD_PLACE: Record<Corner, string> = {
@@ -710,14 +729,39 @@ function StatCard({
         aria-hidden
         viewBox={`0 0 ${CARD_W} ${CARD_H}`}
         preserveAspectRatio="none"
-        className="absolute inset-0 size-full overflow-visible text-white/50"
+        className="absolute inset-0 size-full overflow-visible text-white/35"
       >
+        {/* the light the pointer casts on the edge, centred by ./edgeLight;
+            parked far off until the pointer first comes near */}
+        <defs>
+          <radialGradient
+            id={edgeId(corner)}
+            data-edge-light=""
+            gradientUnits="userSpaceOnUse"
+            cx={-1e4}
+            cy={-1e4}
+            r={EDGE_LIGHT_R}
+          >
+            <stop offset="0" stopColor="#fff" stopOpacity="1" />
+            <stop offset="0.45" stopColor="#fff" stopOpacity="0.75" />
+            <stop offset="1" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+        </defs>
         <path
           d={OUTLINE[notch]}
           fill="none"
           stroke="currentColor"
-          strokeWidth={1}
+          strokeWidth={1.5}
           vectorEffect="non-scaling-stroke"
+        />
+        <path
+          d={OUTLINE[notch]}
+          fill="none"
+          stroke={`url(#${edgeId(corner)})`}
+          strokeWidth={1.5}
+          vectorEffect="non-scaling-stroke"
+          className="transition-opacity duration-500"
+          style={{ opacity: "var(--edge-lit, 0)" }}
         />
       </svg>
 
@@ -758,12 +802,16 @@ function Services({
 }) {
   const [open, setOpen] = useState(0);
   const id = useId();
+  const listRef = useRef<HTMLUListElement>(null);
+
+  useEdgeLight(listRef);
 
   return (
     <ul
+      ref={listRef}
       aria-label="Services"
       data-arrive="services"
-      className="pointer-events-auto border-b border-white/50 lg:absolute lg:top-[10.82%] lg:right-[4.565%] lg:w-[calc(600*var(--u))]"
+      className="pointer-events-auto border-b border-white/35 lg:absolute lg:top-[10.82%] lg:right-[4.565%] lg:w-[calc(600*var(--u))]"
     >
       {skills.map(({ skill, description, tags }, i) => {
         const isOpen = i === open;
@@ -779,13 +827,28 @@ function Services({
             // a group item carries no id of its own; position is the row
             key={i}
             className={
-              "relative grid grid-cols-[36px_1fr_24px] content-start border-t border-white/50 py-[18px] lg:grid-cols-[calc(68*var(--u))_calc(340*var(--u))_1fr] lg:px-[calc(24*var(--u))] lg:py-[calc(21*var(--u))] lg:transition-[min-height] lg:duration-600 bg-[rgba(8,8,8,0.55)] backdrop-blur-lg " +
+              "relative grid grid-cols-[36px_1fr_24px] content-start border-t border-white/35 py-[18px] lg:grid-cols-[calc(68*var(--u))_calc(340*var(--u))_1fr] lg:px-[calc(24*var(--u))] lg:py-[calc(21*var(--u))] lg:transition-[min-height] lg:duration-600 bg-[rgba(8,8,8,0.55)] backdrop-blur-lg " +
               EASE_CSS +
               (isOpen
                 ? " lg:min-h-[calc(196*var(--u))]"
                 : " lg:min-h-[calc(66*var(--u))]")
             }
           >
+            {/* the edge light on this row's top rule — and on the last row,
+                on the list's bottom rule too, which sits right under it */}
+            <span
+              aria-hidden
+              data-edge-light=""
+              className={"-top-px " + RULE_LIGHT}
+            />
+            {i === skills.length - 1 && (
+              <span
+                aria-hidden
+                data-edge-light=""
+                className={"top-full " + RULE_LIGHT}
+              />
+            )}
+
             <button
               type="button"
               id={headId}
@@ -896,8 +959,10 @@ export default function AboutContent({
   skills,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const clusterRef = useRef<HTMLDivElement>(null);
 
   useArrival(rootRef);
+  useEdgeLight(clusterRef);
 
   /**
    * Re-measure the two page positions <Scene /> is placed from whenever the
@@ -1007,6 +1072,7 @@ export default function AboutContent({
           of 947), so their feet agree on any window shape. */}
       {stats.length > 0 && (
         <div
+          ref={clusterRef}
           data-arrive="cards"
           className="@container relative aspect-[514/372] w-full max-w-[514px] shrink-0 [--k:calc(100cqw/514)] lg:absolute lg:bottom-[14.68%] lg:left-[4.565%] lg:w-[calc(514*var(--u))] lg:max-w-none"
         >
