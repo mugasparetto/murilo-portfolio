@@ -171,7 +171,7 @@ export const TUNNEL = {
    * them still carrying the picture. Everything else is a multiple of it: see
    * ./geometry, where the wall brightens as it curls.
    */
-  level: 0.1,
+  level: 0.05,
 
   /**
    * How much scroll the wall takes to stop being the About section's and start
