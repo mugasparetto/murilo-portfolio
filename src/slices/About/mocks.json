@@ -34,6 +34,14 @@
                   "value": "years of experience",
                   "type": "Text"
                 }
+              ],
+              [
+                "description",
+                {
+                  "__TYPE__": "FieldContent",
+                  "value": "Years designing and building for the web.",
+                  "type": "Text"
+                }
               ]
             ]
           },
@@ -55,6 +63,14 @@
                   "value": "projects",
                   "type": "Text"
                 }
+              ],
+              [
+                "description",
+                {
+                  "__TYPE__": "FieldContent",
+                  "value": "Projects taken from brief to launch.",
+                  "type": "Text"
+                }
               ]
             ]
           },
@@ -74,6 +90,14 @@
                 {
                   "__TYPE__": "FieldContent",
                   "value": "happy clients",
+                  "type": "Text"
+                }
+              ],
+              [
+                "description",
+                {
+                  "__TYPE__": "FieldContent",
+                  "value": "Clients across branding, web and product.",
                   "type": "Text"
                 }
               ]

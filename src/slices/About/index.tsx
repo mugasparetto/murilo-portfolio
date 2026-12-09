@@ -126,6 +126,7 @@ const About: FC<AboutProps> = ({ slice }) => {
       <AboutContent
         sectionRef={aboutRef}
         title={slice.primary.title}
+        description={slice.primary.description}
         numbers={slice.primary.numbers}
         skills={slice.primary.skills}
       />

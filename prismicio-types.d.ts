@@ -327,11 +327,21 @@ export interface AboutSliceDefaultPrimaryNumbersItem {
    * Label field in *About → Default → Primary → Numbers*
    *
    * - **Field Type**: Text
-   * - **Placeholder**: *None*
+   * - **Placeholder**: e.g. Years designing & building
    * - **API ID Path**: about.default.primary.numbers[].label
    * - **Documentation**: https://prismic.io/docs/fields/text
    */
   label: prismic.KeyTextField;
+
+  /**
+   * Description field in *About → Default → Primary → Numbers*
+   *
+   * - **Field Type**: Text
+   * - **Placeholder**: One line, e.g. Years designing and building for the web.
+   * - **API ID Path**: about.default.primary.numbers[].description
+   * - **Documentation**: https://prismic.io/docs/fields/text
+   */
+  description: prismic.KeyTextField;
 }
 
 /**
@@ -352,7 +362,7 @@ export interface AboutSliceDefaultPrimarySkillsItem {
    * Description field in *About → Default → Primary → Skills*
    *
    * - **Field Type**: Text
-   * - **Placeholder**: *None*
+   * - **Placeholder**: One line, e.g. Identity systems that hold up everywhere.
    * - **API ID Path**: about.default.primary.skills[].description
    * - **Documentation**: https://prismic.io/docs/fields/text
    */
