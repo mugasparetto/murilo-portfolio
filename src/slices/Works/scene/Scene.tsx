@@ -111,7 +111,8 @@ export default function Scene({
 
   // Not a hook: see ../scene-core/resources, which is where the geometry, the
   // materials and the reason they live outside React all are.
-  const res = tunnelResources(radial, count);
+  const compact = useCompactFlight();
+  const res = tunnelResources(radial, count, compact);
 
   const { scrollY } = useScrollY();
   const gl = useThree((s) => s.gl);
@@ -125,7 +126,6 @@ export default function Scene({
    * its half of the same fade from — see there, and see the write in the frame
    * loop for what the two halves are actually crossing.
    */
-  const compact = useCompactFlight();
   const flightVh = useMemo(
     () => Math.max(1, worksSectionVh(count, compact) - 100),
     [count, compact],
@@ -157,11 +157,11 @@ export default function Scene({
   // The fluid is written in screen space, so the pane needs the shape of the
   // screen. The disc is a circle and keeps 1.
   useEffect(() => {
-    const live = tunnelResources(radial, count);
+    const live = tunnelResources(radial, count, compact);
     if (!live) return;
 
     live.washMat.uniforms.uAspect.value = size.width / Math.max(1, size.height);
-  }, [radial, count, size]);
+  }, [radial, count, compact, size]);
 
   // Whatever the section did to the clear colour, undo it on the way out.
   useEffect(
@@ -176,7 +176,7 @@ export default function Scene({
     // Looked up here rather than closed over from render: a Map hit, and the
     // one shape React's compiler will let a frame callback write to. Everything
     // below writes — uniforms, draw ranges, a clear colour.
-    const live = tunnelResources(radial, count);
+    const live = tunnelResources(radial, count, compact);
     if (!group || !live) return;
 
     const { path, build } = live;

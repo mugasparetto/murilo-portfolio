@@ -220,7 +220,7 @@ export default function Posters({
 
   // ── The pictures ──────────────────────────────────────────────────────
   useEffect(() => {
-    const live = tunnelResources(radial, count);
+    const live = tunnelResources(radial, count, compact);
     if (!live) return;
 
     let alive = true;
@@ -341,7 +341,7 @@ export default function Posters({
   }, [count]);
 
   useFrame((state, delta) => {
-    const live = tunnelResources(radial, count);
+    const live = tunnelResources(radial, count, compact);
     if (!live) return;
 
     const { posterMats, posterMeshes, build } = live;
@@ -537,7 +537,7 @@ export default function Posters({
     for (let i = 0; i < works; i++) show(i, i === title, i === title && !held);
   }, 0.6);
 
-  const live = tunnelResources(radial, count);
+  const live = tunnelResources(radial, count, compact);
   if (!live) return null;
 
   // the meshes outlive this node — see ../scene-core/resources

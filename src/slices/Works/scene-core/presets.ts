@@ -305,10 +305,17 @@ const OPENING: TunnelSegment[] = [
 /** straight on into the pool: past `pool` you are under it */
 const PLUNGE: TunnelSegment = {
   label: "plunge",
-  run: 75,
+  run: 85,
   pool: 0.3,
   pace: 1.3,
 };
+
+/**
+ * {@link PLUNGE}'s `run` below `lg`. A different length is a different tunnel,
+ * so everything that reads the path asks for it with `compact` — see
+ * {@link segmentsFor} and ../scene/flightPace.
+ */
+const PLUNGE_RUN_COMPACT = 150;
 
 /** a poster slot `at` along its straight and `u` around the tube, three cells round by two along */
 const card = (u: number, at = 0.5) => ({ at, u, w: 3, h: 2 });
@@ -962,10 +969,14 @@ export function worksOverlapVh() {
  * meaning *not there*: no patch is built for a card that is not on the path, so
  * nothing downstream has to know the CMS ran short.
  */
-function segmentsFor(count: number) {
+function segmentsFor(count: number, compact: boolean) {
   let k = 0;
 
   return TUNNEL_PRESETS[SELECTED_PRESET](Math.max(1, count)).map((seg) => {
+    // by label: some presets hand back copies of it (see `hang`)
+    if (compact && seg.label === PLUNGE.label) {
+      return { ...seg, run: PLUNGE_RUN_COMPACT };
+    }
     if (seg.card === undefined) return seg;
 
     const kept = [seg.card].flat().filter((card) => (card.work ?? k++) < count);
@@ -977,11 +988,12 @@ function segmentsFor(count: number) {
 type Tunnel = { path: CompiledPath; launch: Launch };
 
 /**
- * Keyed by how many works the tunnel was built for. One entry in practice —
- * the count is whatever Prismic sent — and a second only if a preview changes
- * it mid-session.
+ * Keyed by how many works the tunnel was built for, and which side of `lg` it
+ * is for (the plunge is longer below it — see {@link PLUNGE_RUN_COMPACT}). One
+ * entry per side in practice — the count is whatever Prismic sent — and
+ * another only if a preview changes it mid-session.
  */
-const tunnels = new Map<number, Tunnel>();
+const tunnels = new Map<string, Tunnel>();
 
 /**
  * The segments compiled with the opening wall at `run` path units.
@@ -1003,13 +1015,14 @@ function compileWall(segments: TunnelSegment[], run: number): Tunnel {
   return { path, launch: launchFor(path) };
 }
 
-function tunnel(count: number): Tunnel {
+function tunnel(count: number, compact = false): Tunnel {
   const n = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  const key = `${n}:${compact}`;
 
-  const hit = tunnels.get(n);
+  const hit = tunnels.get(key);
   if (hit) return hit;
 
-  const segments = segmentsFor(n);
+  const segments = segmentsFor(n, compact);
 
   // ── How long the opening wall is ──────────────────────────────────────
   //
@@ -1040,7 +1053,7 @@ function tunnel(count: number): Tunnel {
     t = compileWall(segments, (HALF_FRAME + fall) / TUNNEL.scale);
   }
 
-  tunnels.set(n, t);
+  tunnels.set(key, t);
 
   if (process.env.NODE_ENV !== "production") warnAbout(t, n, want);
 
@@ -1097,8 +1110,8 @@ function warnAbout(t: Tunnel, count: number, want: number) {
  * is how many works Prismic sent, and everything that asks for the path asks
  * with it.
  */
-export function tunnelPath(count: number): CompiledPath {
-  return tunnel(count).path;
+export function tunnelPath(count: number, compact = false): CompiledPath {
+  return tunnel(count, compact).path;
 }
 
 /* ==========================================================================
@@ -1345,7 +1358,7 @@ function throatLaunchFor(path: CompiledPath): Launch {
 const pacedTunnels = new Map<number, Tunnel>();
 
 function paced(count: number, compact: boolean): Tunnel {
-  const t = tunnel(count);
+  const t = tunnel(count, compact);
   if (!compact) return t;
 
   // The path is the ordinary one: its opening wall is solved off the ordinary

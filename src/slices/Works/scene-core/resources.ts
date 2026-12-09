@@ -98,23 +98,26 @@ export function posterOnScreen(patch: PosterPatch, compact: boolean) {
 }
 
 /**
- * Keyed by work count and column count, the two things that can differ. One
- * entry in practice: the column count is fixed, and the work count only moves
- * if a Prismic preview changes it mid-session — which leaves the old entry
- * behind rather than disposing something a frame may still be drawing.
+ * Keyed by work count, column count and side of `lg`, the things that can
+ * differ (the path is longer below `lg` — see `PLUNGE_RUN_COMPACT` in
+ * ./presets). One entry per side in practice: the column count is fixed, and
+ * the work count only moves if a Prismic preview changes it mid-session — which
+ * leaves the old entry behind rather than disposing something a frame may still
+ * be drawing.
  */
 const cache = new Map<string, TunnelResources | null>();
 
 export function tunnelResources(
   radial: number,
   works: number,
+  compact = false,
 ): TunnelResources | null {
-  const key = `${works}:${radial}`;
+  const key = `${works}:${radial}:${compact}`;
 
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
 
-  const path = tunnelPath(works);
+  const path = tunnelPath(works, compact);
   const build = buildTunnel(path, radial);
 
   if (!build) {
