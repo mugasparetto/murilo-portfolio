@@ -1,3 +1,12 @@
+import * as THREE from "three";
+
+export function hexToLinearVec3(hex: string) {
+  const c = new THREE.Color(hex);
+  // Convert from sRGB (hex) to linear, because ShaderMaterial expects linear
+  c.convertSRGBToLinear();
+  return new THREE.Vector3(c.r, c.g, c.b);
+}
+
 export const vertexShader = `
 varying vec2 vUv;
 void main() {
@@ -121,11 +130,12 @@ void main() {
 }
 `;
 
-export const displayShader = `
-uniform float iTime;
-uniform vec2 iResolution;
-uniform sampler2D iFluid;
-uniform float uDistortionAmount;
+/**
+ * The door's picture, as a function of where on it you are (`uv`, about -1..1
+ * across its width) and of its clock. Shared, so anything else that is meant
+ * to be "the door's material" — the Works pool surface — draws exactly this.
+ */
+export const doorPatternChunk = `
 uniform vec3 uColor1;
 uniform vec3 uColor2;
 uniform vec3 uColor3;
@@ -133,26 +143,15 @@ uniform vec3 uColor4;
 uniform float uColorIntensity;
 uniform float uSoftness;
 uniform float uSeed;
-varying vec2 vUv;
 
-void main() {
-  vec2 fragCoord = vUv * iResolution;
-
-  vec4 fluid = texture2D(iFluid, vUv);
-  vec2 fluidVel = fluid.xy;
-
-  float mr = min(iResolution.x, iResolution.y);
-  vec2 uv = (fragCoord * 2.0 - iResolution.xy) / mr;
-
-  uv += fluidVel * (0.5 * uDistortionAmount);
-
-  float d = -iTime * 0.5 + uSeed * 3.7;
+vec3 doorPattern(vec2 uv, float time) {
+  float d = -time * 0.5 + uSeed * 3.7;
   float a = uSeed * 1.3;
   for (float i = 0.0; i < 8.0; ++i) {
     a += cos(i - d - a * uv.x);
     d += sin(uv.y * i + a);
   }
-  d += iTime * 0.5;
+  d += time * 0.5;
 
   float mixer1 = cos(uv.x * d) * 0.5 + 0.5;
   float mixer2 = cos(uv.y * a) * 0.5 + 0.5;
@@ -167,8 +166,29 @@ void main() {
   col = mix(col, uColor3, mixer2);
   col = mix(col, uColor4, mixer3 * 0.4);
 
-  col *= uColorIntensity;
+  return col * uColorIntensity;
+}
+`;
 
-  gl_FragColor = vec4(col, 1.0);
+export const displayShader = `
+uniform float iTime;
+uniform vec2 iResolution;
+uniform sampler2D iFluid;
+uniform float uDistortionAmount;
+varying vec2 vUv;
+${doorPatternChunk}
+
+void main() {
+  vec2 fragCoord = vUv * iResolution;
+
+  vec4 fluid = texture2D(iFluid, vUv);
+  vec2 fluidVel = fluid.xy;
+
+  float mr = min(iResolution.x, iResolution.y);
+  vec2 uv = (fragCoord * 2.0 - iResolution.xy) / mr;
+
+  uv += fluidVel * (0.5 * uDistortionAmount);
+
+  gl_FragColor = vec4(doorPattern(uv, iTime), 1.0);
 }
 `;
