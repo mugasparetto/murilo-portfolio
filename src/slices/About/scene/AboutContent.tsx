@@ -867,7 +867,7 @@ function Highlights({
       aria-label="Highlights"
       data-arrive="highlights"
       onKeyDown={onKeyDown}
-      className="pointer-events-auto relative w-full max-w-[34rem] shrink-0 lg:absolute lg:top-[10.67%] lg:left-[calc(50%_+_136*var(--u))] lg:w-[calc(500*var(--u))] lg:max-w-none"
+      className="pointer-events-auto relative w-full max-w-[34rem] shrink-0 md:mx-auto lg:mx-initial lg:absolute lg:top-[10.67%] lg:left-[calc(50%_+_136*var(--u))] lg:w-[calc(500*var(--u))] lg:max-w-none"
     >
       <CardFrame
         light="about-edge-highlights"
@@ -987,7 +987,7 @@ function Services({
     <div
       ref={cardRef}
       data-arrive="services"
-      className="pointer-events-auto relative w-full max-w-[34rem] shrink-0 lg:absolute lg:right-[4.25%] lg:bottom-[13.5%] lg:w-[calc(564*var(--u))] lg:max-w-none"
+      className="pointer-events-auto relative w-full max-w-[34rem] shrink-0 md:mx-auto lg:mx-initial lg:absolute lg:right-[4.25%] lg:bottom-[13.5%] lg:w-[calc(564*var(--u))] lg:max-w-none"
     >
       <CardFrame
         light="about-edge-services"
@@ -1010,7 +1010,9 @@ function Services({
                 kind={solidForRow(i)}
                 seed={i}
                 strokeWidth={0.7}
-                className={"size-[max(28px,calc(40*var(--u)))] text-white " + ROW_SHIFT}
+                className={
+                  "size-[max(28px,calc(40*var(--u)))] text-white " + ROW_SHIFT
+                }
               />
               <div className={ROW_SHIFT + " delay-[40ms]"}>
                 <p className="font-display text-[max(14px,calc(20*var(--u)))] leading-[1.2] font-extrabold tracking-[0.1em] text-white uppercase">
@@ -1167,7 +1169,7 @@ export default function AboutContent({
       <ul
         data-arrive="meta"
         className={
-          "grid shrink-0 justify-items-start gap-[max(10px,calc(12*var(--u)))] pb-(--nav-clear-sm) -mb-(--foot-pull-sm) lg:absolute lg:bottom-[13.5%] lg:left-[4.25%] lg:mb-0 lg:pb-0 " +
+          "grid shrink-0 justify-items-start gap-[max(10px,calc(12*var(--u)))] pb-(--nav-clear-sm) -mb-(--foot-pull-sm) md:w-[34rem] md:mx-auto lg:w-initial lg:mx-initial lg:absolute lg:bottom-[13.5%] lg:left-[4.25%] lg:mb-0 lg:pb-0 " +
           CAPTION
         }
       >
