@@ -7,7 +7,7 @@ import { KeyTextField } from "@prismicio/client";
 import { clipToBackdrop, createBackdropClip } from "@/app/helpers/backdrop";
 import { useSectionOnScreenRef } from "@/app/helpers/sectionVisibility";
 import { blockInset, nameBand, type BandRect } from "./Name";
-import SpecularButton from "@/app/components/SpecularButton";
+import GlowButton from "@/app/components/GlowButton";
 
 /**
  * The headline is the paragraph under the name — read the two as one block:
@@ -106,6 +106,9 @@ export default function HeadlineOverlay({
       // <Diagnostics />'s key 3 hides every band by this attribute — see the
       // toggle table there. Nothing but the harness reads it.
       data-overlay-band=""
+      // the driver clears this once it has placed the band (and sets it again
+      // whenever it hides it) — until then the CTA's border orbit sits still
+      data-parked=""
       // the sizes step at the breakpoints and nothing here reads the viewport,
       // so they're media queries rather than a measured table: no re-render on
       // resize, and the server renders what the client hydrates. The gap under
@@ -145,24 +148,32 @@ export default function HeadlineOverlay({
         </p>
       )}
 
-      <SpecularButton
+      <GlowButton
         // `size` only picks a set of classes, so the md step is a media query
         // like everything else here rather than a second read of the viewport —
-        // these three are `lg`'s half of SIZES in <SpecularButton />.
+        // these three are `lg`'s half of SIZES in <GlowButton />.
         size="sm"
         onClick={() => {}}
         // cta-button is what the icon swap hangs its hover off — see globals.css
-        className="cta-button pointer-events-auto mt-5 md:mt-10 md:px-10 md:py-4.5 md:text-[1.15rem] lg:px-8 lg:py-4"
-        tintOpacity={1}
+        className="cta-button group pointer-events-auto mt-5 md:mt-10 md:px-7 md:py-3 md:text-base"
         tint="#000"
         textColor="#fff"
-        autoAnimate
         radius={40}
-        intensity={1.35}
-        speed={0.5}
       >
         <span className="inline-flex items-center gap-4">
-          Get in touch
+          {/* the nav links' roll (see <SiteNav />): the first copy slides out the
+            bottom while the second drops in from the top */}
+          <span className="relative inline-block overflow-hidden">
+            <span className="block transition-transform duration-300 ease-out group-hover:translate-y-full group-focus-visible:translate-y-full">
+              Get in touch
+            </span>
+            <span
+              aria-hidden
+              className="absolute inset-0 block -translate-y-full transition-transform duration-300 ease-out group-hover:translate-y-0 group-focus-visible:translate-y-0"
+            >
+              Get in touch
+            </span>
+          </span>
           <span
             aria-hidden="true"
             className="grid size-6 md:size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white text-black *:col-start-1 *:row-start-1"
@@ -171,7 +182,7 @@ export default function HeadlineOverlay({
             <SendIcon className="cta-icon-copy size-3 md:size-4" />
           </span>
         </span>
-      </SpecularButton>
+      </GlowButton>
     </div>
   );
 }
@@ -210,6 +221,8 @@ export function HeadlineDriver() {
     const hidden = !heroOnScreen.current || y + bandH < 0;
     if (hidden !== lastHidden.current) {
       band.style.visibility = hidden ? "hidden" : "visible";
+      // pauses the CTA's border orbit — see `.glow-button-blob` in globals.css
+      band.toggleAttribute("data-parked", hidden);
       lastHidden.current = hidden;
     }
     if (hidden) return;
