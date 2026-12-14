@@ -22,9 +22,11 @@ import {
   TUNNEL,
   wallColumnCount,
   wallHandoverVh,
+  WASH_FULL,
   worksSectionVh,
 } from "../scene-core/presets";
 import { tunnelResources } from "../scene-core/resources";
+import { CALM } from "../scene-core/tunnelShader";
 import { flight } from "./flight";
 import { useCompactFlight } from "./flightPace";
 import HudDriver from "./HudDriver";
@@ -32,6 +34,7 @@ import Paper from "./Paper";
 import PoolFluid from "./PoolFluid";
 import Posters from "./Posters";
 import Scrim from "./Scrim";
+import { washCalm } from "./washCalm";
 import WorksTitle from "./WorksTitle";
 import type { WorkImages } from "./works";
 import { worksProgress } from "./worksScroll";
@@ -93,6 +96,9 @@ const ABOUT_EYE = new THREE.Vector3(...ABOUT_POSE.position);
 
 /** how far in front of the camera the submerged wash hangs — well clear of `near` */
 const WASH_DIST = 120;
+
+/** how much bigger than the screen the wash is each way, so no edge shows */
+const WASH_OVERSCAN = 1.05;
 
 const BLACK = new THREE.Color(0x000000);
 
@@ -157,7 +163,16 @@ export default function Scene({
   const root = useRef<THREE.Group>(null);
   const wash = useRef<THREE.Mesh>(null);
   const disc = useRef<THREE.Mesh>(null);
+  /** the tunnel itself, which the whole wash hides — see `WASH_FULL` in ../scene-core/presets */
+  const behind = useRef<THREE.Group>(null);
   const tinted = useRef(false);
+
+  /**
+   * The fluid's own clock, in seconds, and how far the wash's calm patch and
+   * its typing calm are in, 0..1 — see ./washCalm. A clock of its own rather
+   * than the frame clock, so it can slow down while someone types.
+   */
+  const fluid = useRef({ time: 0, calm: 0, typing: 0 });
 
   const scratch = useMemo(
     () => ({
@@ -191,7 +206,7 @@ export default function Scene({
     [gl],
   );
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
     const group = root.current;
     // Looked up here rather than closed over from render: a Map hit, and the
     // one shape React's compiler will let a frame callback write to. Everything
@@ -351,9 +366,16 @@ export default function Scene({
 
     /* ---- the fluid --------------------------------------------------- */
 
-    const now = state.clock.elapsedTime;
-    live.poolMat.uniforms.uTime.value = now;
-    live.washMat.uniforms.uTime.value = now;
+    // eased towards what the contact says, over about a third of a second
+    const dt = Math.min(delta, 0.1);
+    const ease = Math.min(1, dt * 3);
+    const f = fluid.current;
+    f.calm += ((washCalm.on && washCalm.box ? 1 : 0) - f.calm) * ease;
+    f.typing += ((washCalm.on && washCalm.typing ? 1 : 0) - f.typing) * ease;
+    f.time += dt * (1 - (1 - CALM.typingPace) * f.typing);
+
+    live.poolMat.uniforms.uTime.value = f.time;
+    live.washMat.uniforms.uTime.value = f.time;
 
     let submersion = 0;
 
@@ -382,15 +404,45 @@ export default function Scene({
 
       if (pane.visible) {
         const cam = camera as THREE.PerspectiveCamera;
-        const h = 2 * Math.tan((cam.fov * Math.PI) / 360) * WASH_DIST * 1.05;
+        const h =
+          2 * Math.tan((cam.fov * Math.PI) / 360) * WASH_DIST * WASH_OVERSCAN;
 
         pane.position
           .copy(camera.position)
           .addScaledVector(scratch.fwd, WASH_DIST);
         pane.quaternion.copy(camera.quaternion);
         pane.scale.set(h * cam.aspect, h, 1);
+
+        // The calm patch, from the page box the contact published to the
+        // pane's own uv: the pane is the screen, WASH_OVERSCAN bigger each way
+        // about its middle, and its v runs up.
+        const u = live.washMat.uniforms;
+        const box = washCalm.box;
+        const amount = f.calm * (CALM.amount + CALM.typing * f.typing);
+        u.uCalmAmt.value = box ? amount : 0;
+
+        if (box && amount > 0) {
+          const { width: W, height: H } = state.size;
+          const top = box.pageTop - scrollY.current;
+          const toU = (x: number) => 0.5 + (x / W - 0.5) / WASH_OVERSCAN;
+          const toV = (y: number) => 0.5 - (y / H - 0.5) / WASH_OVERSCAN;
+
+          u.uCalm.value.set(
+            toU(box.left),
+            toV(top + box.height),
+            toU(box.left + box.width),
+            toV(top),
+          );
+          u.uCalmSoft.value = CALM.soft / WASH_OVERSCAN;
+        }
       }
     }
+
+    // Under the whole wash, the tube, its grid, the wall title and the disc
+    // are out of sight and would still cost a draw each, over the whole
+    // screen for the tube, every frame someone spends on the contact. The
+    // posters and the pool's sim already stand down well before this.
+    if (behind.current) behind.current.visible = submersion < WASH_FULL;
 
     flight.s = s;
     flight.progress = t;
@@ -401,42 +453,44 @@ export default function Scene({
 
   return (
     <group ref={root} visible={false}>
-      {/* the shell first: it writes depth, which is what stops the grid being
+      <group ref={behind}>
+        {/* the shell first: it writes depth, which is what stops the grid being
           an X-ray of every turn at once */}
-      <mesh
-        geometry={res.build.shell}
-        material={res.shellMat}
-        renderOrder={0}
-        frustumCulled={false}
-        // the geometry and the material outlive this node — see ../scene-core/resources
-        dispose={null}
-      />
-
-      <lineSegments
-        geometry={res.build.grid}
-        material={res.gridMat}
-        renderOrder={1}
-        frustumCulled={false}
-        dispose={null}
-      />
-
-      <WorksTitle count={count} />
-
-      {res.poolFrame && (
-        // a disc filling the tube's cross-section. It writes depth too, so it
-        // hides the tunnel beyond it while near rings still draw in front of it
         <mesh
-          ref={disc}
-          material={res.poolMat}
-          position={res.poolFrame.position}
-          quaternion={res.poolFrame.quaternion}
-          scale={res.poolFrame.radius}
+          geometry={res.build.shell}
+          material={res.shellMat}
           renderOrder={0}
           frustumCulled={false}
-        >
-          <circleGeometry args={[1, 96]} />
-        </mesh>
-      )}
+          // the geometry and the material outlive this node — see ../scene-core/resources
+          dispose={null}
+        />
+
+        <lineSegments
+          geometry={res.build.grid}
+          material={res.gridMat}
+          renderOrder={1}
+          frustumCulled={false}
+          dispose={null}
+        />
+
+        <WorksTitle count={count} />
+
+        {res.poolFrame && (
+          // a disc filling the tube's cross-section. It writes depth too, so it
+          // hides the tunnel beyond it while near rings still draw in front of it
+          <mesh
+            ref={disc}
+            material={res.poolMat}
+            position={res.poolFrame.position}
+            quaternion={res.poolFrame.quaternion}
+            scale={res.poolFrame.radius}
+            renderOrder={0}
+            frustumCulled={false}
+          >
+            <circleGeometry args={[1, 96]} />
+          </mesh>
+        )}
+      </group>
 
       {/* Once through the surface the same material takes the whole frame. A
           pane held in front of the camera rather than a fullscreen pass,
@@ -453,7 +507,9 @@ export default function Scene({
         <planeGeometry args={[1, 1]} />
       </mesh>
 
-      {stirPool && res.poolFrame && <PoolFluid radial={radial} count={count} disc={disc} />}
+      {stirPool && res.poolFrame && (
+        <PoolFluid radial={radial} count={count} disc={disc} />
+      )}
 
       <Posters radial={radial} count={count} images={images} />
       <Scrim />

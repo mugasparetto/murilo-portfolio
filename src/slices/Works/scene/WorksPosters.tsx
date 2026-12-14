@@ -250,7 +250,7 @@ export function useTitleLayout(item: WorkItem) {
 
     let alive = true;
     const apply = () => {
-      if (alive) setLayout(measure([caps], false));
+      if (alive) setLayout(measure([caps], 0));
     };
 
     if (!document.fonts || document.fonts.check(FACE, caps)) {

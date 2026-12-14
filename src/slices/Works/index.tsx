@@ -7,6 +7,7 @@ import { SliceComponentProps } from "@prismicio/react";
 import { useSceneRegistry } from "@/app/hooks/SceneRegistry";
 
 import { useCompactFlight } from "./scene/flightPace";
+import { useOverWash } from "./scene/overWash";
 import Scene from "./scene/Scene";
 import { linkedWorks, workImages, workTitle } from "./scene/works";
 import WorksDetail from "./scene/WorksDetail";
@@ -20,6 +21,7 @@ import {
 } from "./scene/worksScroll";
 import {
   wallHandoverVh,
+  washVh,
   worksOverlapVh,
   worksSectionVh,
 } from "./scene-core/presets";
@@ -71,7 +73,7 @@ const Works: FC<WorksProps> = ({ slice }) => {
   );
 
   /**
-   * How much scroll this section is worth.
+   * How much scroll the flight is worth.
    *
    * A screen for the tunnel to be seen through, plus the flight's own weight,
    * plus what the launch spends getting up to the About section's speed — see
@@ -88,6 +90,17 @@ const Works: FC<WorksProps> = ({ slice }) => {
     () => worksSectionVh(count, compact),
     [count, compact],
   );
+
+  /**
+   * How much of that the section leaves off: the end of the flight, under the
+   * water, where the wash has the whole screen and nothing on it moves — see
+   * {@link washVh}. The section ends on the frame the wash is whole, and the
+   * Contact slice is laid over its last screen, so going through the pool
+   * lands on it with nothing left to scroll. The flight keeps its pace
+   * regardless: progress is read against the whole of it (./scene/worksScroll),
+   * so the section simply stops short of 1.
+   */
+  const cutVh = useMemo(() => washVh(count, compact), [count, compact]);
 
   /**
    * How far the section starts above the About section's foot — whole cells of
@@ -131,18 +144,33 @@ const Works: FC<WorksProps> = ({ slice }) => {
   // again unless the section's own scroll has actually started, because the
   // wall stands 400 units in front of the About head and a viewport of margin
   // would otherwise put it there while the head is still on screen.
+  //
+  // Anything laid over the wash counts as this section: the contact, below
+  // `lg`, runs on long past this one's foot with the wash behind it. See
+  // ./scene/overWash.
+  const overWash = useOverWash((s) => s.els);
+
   useEffect(() => {
-    const el = worksRef.current;
-    if (!el) return;
+    const own = worksRef.current;
+    if (!own) return;
+
+    const near = new Set<Element>();
 
     const io = new IntersectionObserver(
-      ([entry]) => setActive(id, entry.isIntersecting),
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) near.add(entry.target);
+          else near.delete(entry.target);
+        }
+        setActive(id, near.size > 0);
+      },
       { root: null, threshold: 0, rootMargin: "100% 0px 100% 0px" },
     );
 
-    io.observe(el);
+    io.observe(own);
+    for (const el of overWash) io.observe(el);
     return () => io.disconnect();
-  }, [id, setActive]);
+  }, [id, setActive, overWash]);
 
   /**
    * Re-measure the section's box whenever the page could have reflowed.
@@ -195,14 +223,18 @@ const Works: FC<WorksProps> = ({ slice }) => {
       data-slice-variation={slice.variation}
       // Nothing but scroll: everything this section shows is either in the
       // shared canvas or in the fixed layers below, and the height is what
-      // gives the flight something to be driven by.
+      // gives the flight something to be driven by — all of it but the stretch
+      // under the water, {@link cutVh}.
       //
       // Pulled up over the About section's foot by {@link overlapVh}, which is
       // why it is also transparent to the pointer: for that stretch its box
       // sits over the end of the About column. The posters' buttons opt back in
       // on their own.
       className="pointer-events-none relative"
-      style={{ height: `${heightVh}vh`, marginTop: `${-overlapVh}vh` }}
+      style={{
+        height: `${heightVh - cutVh}vh`,
+        marginTop: `${-overlapVh}vh`,
+      }}
     >
       {/* The section's heading in the DOM, at every width — the wall title is
           canvas, and <WorksHud />'s word is hidden below xl and inert whenever

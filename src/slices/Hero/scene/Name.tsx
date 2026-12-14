@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -74,7 +75,27 @@ export type Layout = {
   baselines: number[];
   /** text origin that centres each line's ink on x = 0 */
   origins: number[];
-  echoes: { reveal: number; baseline: number }[];
+  /** each line's own ink width at NOMINAL: what `align="left"` shifts by */
+  widths: number[];
+  /** each echo resolved: its baseline, and its stroke width in cap heights */
+  echoes: { reveal: number; baseline: number; stroke: number; opacity: number }[];
+};
+
+/**
+ * One stroked echo under a block, in cap heights so it holds at any size:
+ *
+ * - `gap`: its baseline's drop from the last line's baseline (not from the
+ *   echo above it), so each one can be moved on its own;
+ * - `reveal`: the share of its caps still shown, measured up from its own
+ *   baseline;
+ * - `stroke`: its outline width, {@link ECHO_STROKE} when left out;
+ * - `opacity`: 1 when left out.
+ */
+export type Echo = {
+  gap: number;
+  reveal: number;
+  stroke?: number;
+  opacity?: number;
 };
 
 const overlay: {
@@ -89,6 +110,30 @@ const overlay: {
   /** the fill in use this breakpoint — see `blockFill` */
   fill: number;
 } = { band: null, ink: null, layout: null, fill: 0 };
+
+/**
+ * The hero name's widest line, at {@link NOMINAL}, as last measured (0 until
+ * then). Published so another title can be set at the name's own size: the
+ * name fills `blockFill` of the viewport with this width, so a block `inkW`
+ * wide at the same size is `blockFill * inkW / heroInkW` of it. See the
+ * contact's title below `md`.
+ */
+const heroInk = { w: 0, listeners: new Set<() => void>() };
+
+const subscribeHeroInk = (fn: () => void) => {
+  heroInk.listeners.add(fn);
+  return () => {
+    heroInk.listeners.delete(fn);
+  };
+};
+
+/** the hero name's measured ink width, live: see `heroInk` */
+export const useHeroInkWidth = () =>
+  useSyncExternalStore(
+    subscribeHeroInk,
+    () => heroInk.w,
+    () => 0,
+  );
 
 /** size the glyphs are measured at; the viewBox scales them from here */
 const NOMINAL = 100;
@@ -153,8 +198,12 @@ const LINE_GAP = 0.2;
  *
  * Keep `reveal` off exact halves: at 0.5 the cut lands on the crossbars of
  * A/E/R and the echo reads as a row of hairlines.
+ *
+ * A block can carry fewer: {@link measure} takes the first `echoes` of these,
+ * so a shorter block still fades out the same way, just a step sooner. Or its
+ * own list entirely: the contact's title has one of its own.
  */
-const ECHOES = [
+export const ECHOES: readonly Echo[] = [
   { gap: 0.92, reveal: 0.75 },
   { gap: 1.54, reveal: 0.44 },
   { gap: 1.94, reveal: 0.22 },
@@ -282,7 +331,10 @@ export function nameBand(
  * in the middle of its tunnel in this same block — see
  * ../../Works/scene/WorksPosters.
  */
-export function measure(lines: string[], withEchoes: boolean): Layout | null {
+export function measure(
+  lines: string[],
+  echoes: number | readonly Echo[],
+): Layout | null {
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
 
@@ -305,20 +357,206 @@ export function measure(lines: string[], withEchoes: boolean): Layout | null {
   const step = cap * (1 + LINE_GAP);
   const baselines = measured.map((_, i) => cap + i * step);
   const last = baselines[baselines.length - 1];
-  const echoes = withEchoes
-    ? ECHOES.map((e) => ({ reveal: e.reveal, baseline: last + e.gap * cap }))
-    : [];
+  const list = typeof echoes === "number" ? ECHOES.slice(0, echoes) : echoes;
+  const trail = list.map((e) => ({
+    reveal: e.reveal,
+    baseline: last + e.gap * cap,
+    stroke: e.stroke ?? ECHO_STROKE,
+    opacity: e.opacity ?? 1,
+  }));
 
   return {
     cap,
     inkW: Math.max(...measured.map((m) => m.inkW)),
-    // the bottommost drawn baseline: the faintest echo, or the type itself
-    // where there are none
-    depth: echoes.length ? echoes[echoes.length - 1].baseline : last,
+    // the bottommost drawn baseline: the lowest echo (wherever it sits in the
+    // list), or the type itself where there are none
+    depth: Math.max(last, ...trail.map((e) => e.baseline)),
     baselines,
     origins: measured.map((m) => m.x0),
-    echoes,
+    widths: measured.map((m) => m.inkW),
+    echoes: trail,
   };
+}
+
+/** the face the block is set in, at the size it is measured at */
+const FACE = `800 ${NOMINAL}px "Monument Extended"`;
+
+/**
+ * {@link measure}, run in the browser once the display face is in, and again
+ * whenever the lines change. Null until then: measuring against the fallback
+ * font would size the block wrong.
+ */
+export function useBlockLayout(
+  lines: string[],
+  echoes: number | readonly Echo[],
+) {
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const key = lines.join("\n");
+  // by value, so a list written inline (or edited under hot reload) re-measures
+  // when it changes and only then
+  const echoKey = JSON.stringify(echoes);
+
+  useEffect(() => {
+    const set = key ? key.split("\n") : [];
+    if (!set.length) return;
+
+    let alive = true;
+    const apply = () => {
+      if (alive) setLayout(measure(set, JSON.parse(echoKey)));
+    };
+    const glyphs = set.join(" ");
+
+    if (!document.fonts || document.fonts.check(FACE, glyphs)) {
+      queueMicrotask(apply);
+    } else {
+      document.fonts.load(FACE, glyphs).then(apply, apply);
+    }
+
+    return () => {
+      alive = false;
+    };
+  }, [key, echoKey]);
+
+  return layout;
+}
+
+/**
+ * A measured block as an SVG: the solid caps, a line per entry in `lines`, and
+ * the stroked echoes trailing under the last. Its viewBox is the block, caps
+ * to the faintest echo, so the browser scales it to whatever width it is
+ * given and its height follows. The hero name is this, in white; the contact's
+ * "GET IN TOUCH" is this, in black.
+ */
+export function TitleBlockSvg({
+  layout,
+  lines,
+  color = "#fff",
+  align = "center",
+  masked = false,
+  className,
+  style,
+}: {
+  layout: Layout;
+  lines: string[];
+  color?: string;
+  /**
+   * how the lines sit against each other: centred on the widest (the hero's
+   * stacked name), or flush with its left edge (the contact's stacked title)
+   */
+  align?: "center" | "left";
+  /**
+   * Ready for an entrance (the contact's — Contact/scene/arrival): each solid
+   * line in a clip of its own that ends just under its baseline, tagged
+   * `data-title-line` with `data-rise`, how far below it to start for none of
+   * it to show; each echo tagged `data-echo` with `data-drop`, how far it
+   * sits under the last line, so it can start behind it. User units. An
+   * echo's clip moves with it, being its own group's.
+   */
+  masked?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  // React's generated ids carry delimiters that aren't valid in `url(#…)`
+  const clip = `title-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  // a centred line's ink starts half its width left of 0; flush left, at half
+  // the block's
+  const x = (i: number) =>
+    layout.origins[i] +
+    (align === "left" ? (layout.widths[i] - layout.inkW) / 2 : 0);
+  const last = layout.origins.length - 1;
+
+  return (
+    <svg
+      aria-hidden
+      viewBox={`${-layout.inkW / 2} 0 ${layout.inkW} ${layout.depth}`}
+      className={className}
+      style={style}
+    >
+      <defs>
+        {/* a line's clip: everything over its baseline, and the caps' round
+            overshoot under it */}
+        {masked &&
+          layout.baselines.map((baseline, i) => (
+            <clipPath
+              key={`line-${i}`}
+              id={`${clip}-line-${i}`}
+              clipPathUnits="userSpaceOnUse"
+            >
+              <rect
+                x={-layout.inkW}
+                width={layout.inkW * 2}
+                y={baseline - layout.cap * 1.6}
+                height={layout.cap * 1.68}
+              />
+            </clipPath>
+          ))}
+        {layout.echoes.map((echo, i) => (
+          <clipPath
+            key={i}
+            id={`${clip}-echo-${i}`}
+            clipPathUnits="userSpaceOnUse"
+          >
+            {/* keeps only the bottom `reveal` slice of the echo's caps */}
+            <rect
+              x={-layout.inkW}
+              width={layout.inkW * 2}
+              y={echo.baseline - layout.cap * echo.reveal}
+              height={layout.cap * (echo.reveal + echo.stroke + 0.1)}
+            />
+          </clipPath>
+        ))}
+      </defs>
+
+      <g
+        fontFamily='"Monument Extended", sans-serif'
+        fontWeight={800}
+        fontSize={NOMINAL}
+      >
+        {layout.baselines.map((baseline, i) =>
+          masked ? (
+            <g key={i} clipPath={`url(#${clip}-line-${i})`}>
+              <text
+                x={x(i)}
+                y={baseline}
+                fill={color}
+                data-title-line=""
+                data-rise={layout.cap * 1.15}
+              >
+                {lines[i]}
+              </text>
+            </g>
+          ) : (
+            <text key={i} x={x(i)} y={baseline} fill={color}>
+              {lines[i]}
+            </text>
+          ),
+        )}
+
+        {/* empty where the layout carries no echoes */}
+        {layout.echoes.map((echo, i) => (
+          <g
+            key={i}
+            clipPath={`url(#${clip}-echo-${i})`}
+            data-echo={masked ? "" : undefined}
+            data-drop={
+              masked ? echo.baseline - layout.baselines[last] : undefined
+            }
+          >
+            <text
+              x={x(last)}
+              y={echo.baseline}
+              fill="none"
+              stroke={color}
+              strokeWidth={layout.cap * echo.stroke}
+              strokeOpacity={echo.opacity}
+            >
+              {lines[lines.length - 1]}
+            </text>
+          </g>
+        ))}
+      </g>
+    </svg>
+  );
 }
 
 /**
@@ -335,8 +573,6 @@ export default function NameOverlay({
 }) {
   const { up } = useBreakpoints(BREAKPOINTS);
 
-  // React's generated ids carry delimiters that aren't valid in `url(#…)`
-  const clip = `name-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [layout, setLayout] = useState<Layout | null>(null);
 
   // one line on desktop, stacked first/last once the viewport gets too narrow
@@ -362,10 +598,14 @@ export default function NameOverlay({
     // published together, since the driver derives the band height from both
     const apply = () => {
       if (!alive) return;
-      const next = measure(lines, up.md);
+      const next = measure(lines, up.md ? ECHOES.length : 0);
       overlay.layout = next;
       overlay.fill = fill;
       setLayout(next);
+      if (next && next.inkW !== heroInk.w) {
+        heroInk.w = next.inkW;
+        heroInk.listeners.forEach((fn) => fn());
+      }
     };
     const face = `800 ${NOMINAL}px "Monument Extended"`;
 
@@ -429,9 +669,10 @@ export default function NameOverlay({
             overlay.ink = el;
           }}
         >
-          <svg
-            aria-hidden
-            viewBox={`${-layout.inkW / 2} 0 ${layout.inkW} ${layout.depth}`}
+          {/* no echoes below md: the layout carries none there */}
+          <TitleBlockSvg
+            layout={layout}
+            lines={lines}
             style={{
               display: "block",
               width: `${fill * 100}%`,
@@ -440,52 +681,7 @@ export default function NameOverlay({
               margin: "0 auto",
               overflow: "visible",
             }}
-          >
-            <defs>
-              {layout.echoes.map((echo, i) => (
-                <clipPath
-                  key={i}
-                  id={`${clip}-echo-${i}`}
-                  clipPathUnits="userSpaceOnUse"
-                >
-                  {/* keeps only the bottom `reveal` slice of the echo's caps */}
-                  <rect
-                    x={-layout.inkW}
-                    width={layout.inkW * 2}
-                    y={echo.baseline - layout.cap * echo.reveal}
-                    height={layout.cap * (echo.reveal + ECHO_STROKE + 0.1)}
-                  />
-                </clipPath>
-              ))}
-            </defs>
-
-            <g
-              fontFamily='"Monument Extended", sans-serif'
-              fontWeight={800}
-              fontSize={NOMINAL}
-            >
-              {layout.baselines.map((baseline, i) => (
-                <text key={i} x={layout.origins[i]} y={baseline} fill="#fff">
-                  {lines[i]}
-                </text>
-              ))}
-
-              {/* empty below md, where the layout carries no echoes */}
-              {layout.echoes.map((echo, i) => (
-                <g key={i} clipPath={`url(#${clip}-echo-${i})`}>
-                  <text
-                    x={layout.origins[layout.origins.length - 1]}
-                    y={echo.baseline}
-                    fill="none"
-                    stroke="#fff"
-                    strokeWidth={layout.cap * ECHO_STROKE}
-                  >
-                    {lines[lines.length - 1]}
-                  </text>
-                </g>
-              ))}
-            </g>
-          </svg>
+          />
         </div>
       )}
     </div>

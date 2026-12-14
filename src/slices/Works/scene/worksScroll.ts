@@ -23,10 +23,17 @@ import { cssVh } from "@/app/helpers/viewport";
  * someone added one, and would be wrong until they did. Measuring the element
  * is the same figure without the standing appointment.
  *
- * The window is the section's own scroll: 0 the moment its top reaches the top
- * of the viewport, 1 when its foot reaches the foot. That is exactly the stretch
- * over which the section is the only thing on screen, which is what the
- * takeover of the camera needs it to be.
+ * The window starts with the section's own scroll: 0 the moment its top
+ * reaches the top of the viewport. It runs at the flight's pace, `flightVh` of
+ * scroll from 0 to 1, and the section is that long *less the end under the
+ * water* (`washVh` in ../scene-core/presets, cut by ../index): its foot
+ * reaches the foot of the screen on the frame the wash is whole, short of 1,
+ * and the Contact slice laid over its last screen carries the page on from
+ * there. So the progress is read against the flight's length rather than the
+ * section's height, or cutting the end off would speed the whole flight up.
+ * The stretch the section does cover is exactly the one over which it is the
+ * only thing on screen, which is what the takeover of the camera needs it to
+ * be.
  *
  * `cssVh` and not `innerHeight`, for the reason the helper gives at length: the
  * section's height is written in CSS `vh`, so the travel it leaves has to be
@@ -51,7 +58,7 @@ const state: { el: HTMLElement | null; top: number; height: number } = {
  * section has not been measured either, so {@link worksProgress} says "not
  * here" and nothing reads them.
  */
-const figures = { flightVh: 1, handoverVh: 0, entryT: 0 };
+const figures = { flightVh: 1, handoverVh: 0, entryT: 0, published: false };
 
 /**
  * Re-read the section's box.
@@ -83,10 +90,20 @@ export function measureWorks() {
  * while this is inside [0, 1], and the sign is how it knows.
  */
 export function worksProgress(scrollY: number) {
-  const travel = state.height - cssVh();
+  const travel = flightTravel();
   if (travel <= 0) return -1;
 
   return (scrollY - state.top) / travel;
+}
+
+/**
+ * The whole flight's scroll in px, 0 until both the section and its figures
+ * are in. Not the section's height less a screen: the section stops short of
+ * the end of the flight (see the header).
+ */
+function flightTravel() {
+  if (!figures.published || state.height <= 0) return 0;
+  return (figures.flightVh / 100) * cssVh();
 }
 
 /**
@@ -95,7 +112,7 @@ export function worksProgress(scrollY: number) {
  * along the flight.
  */
 export function worksScrollY(progress: number) {
-  return state.top + progress * Math.max(0, state.height - cssVh());
+  return state.top + progress * flightTravel();
 }
 
 /**
@@ -178,6 +195,7 @@ export function publishWorksFlight(
   figures.flightVh = Math.max(1, flightVh);
   figures.handoverVh = Math.max(0, handoverVh);
   figures.entryT = Math.max(0, entryT);
+  figures.published = true;
 }
 
 /** how long the flight is, in vh of scroll — see {@link figures} */

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { useLenis } from "lenis/react";
 import { blockInset } from "@/slices/Hero/scene/Name";
 import { useDetail } from "@/slices/Works/scene/workDetail";
+import { useContactArrived } from "@/slices/Contact/scene/contactSlots";
 import { goToSection, SECTIONS as LINKS } from "./sections";
 
 export default function SiteNav() {
@@ -15,8 +16,11 @@ export default function SiteNav() {
   const navRef = useRef<HTMLElement>(null);
   // From md, the bar steps back to 80% while a work is open, shrinking onto
   // its bottom centre, so it covers less of the work's first picture coming
-  // in under it (see src/slices/Works/scene/WorksDetail).
-  const small = useDetail((s) => s.shown >= 0);
+  // in under it (see src/slices/Works/scene/WorksDetail). The same while the
+  // contact section is up, over its form and figure.
+  const detailOpen = useDetail((s) => s.shown >= 0);
+  const contactUp = useContactArrived();
+  const small = detailOpen || contactUp;
   const lenis = useLenis();
 
   const navigate = (e: MouseEvent<HTMLAnchorElement>, href: string) => {

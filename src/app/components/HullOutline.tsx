@@ -1,7 +1,7 @@
 "use client";
 
 import * as THREE from "three";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useThree } from "@react-three/fiber";
 
 import { SMOOTH_NORMAL, bakeSmoothNormals } from "@/app/helpers/smoothNormals";
@@ -50,9 +50,15 @@ const vertexShader = /* glsl */ `
 const fragmentShader = /* glsl */ `
   uniform vec3 color;
   uniform float opacity;
+  uniform float cutY;
+  uniform float cutBand;
 
   void main() {
-    gl_FragColor = vec4( color, opacity );
+    // gone below cutY, in device pixels up from the bottom, over cutBand of
+    // them: see the cut prop. Far below the screen unless it is set.
+    float keep = smoothstep( 0.0, 1.0, ( gl_FragCoord.y - cutY ) / cutBand );
+
+    gl_FragColor = vec4( color, opacity * keep );
 
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -63,7 +69,30 @@ type Look = {
   color: THREE.ColorRepresentation;
   thickness: number;
   opacity: number;
+  transparent: boolean;
 };
+
+function createOutlineMaterial({
+  color,
+  thickness,
+  opacity,
+  transparent,
+}: Look) {
+  return new THREE.ShaderMaterial({
+    vertexShader,
+    fragmentShader,
+    side: THREE.BackSide,
+    transparent,
+    uniforms: {
+      color: { value: new THREE.Color(color) },
+      opacity: { value: opacity },
+      thickness: { value: thickness },
+      resolution: { value: new THREE.Vector2(1, 1) },
+      cutY: { value: -1e6 },
+      cutBand: { value: 1 },
+    },
+  });
+}
 
 /**
  * One material per distinct look, shared by every outlined mesh. This is the
@@ -73,26 +102,13 @@ type Look = {
  */
 const materials = new Map<string, THREE.ShaderMaterial>();
 
-function getOutlineMaterial({ color, thickness, opacity }: Look) {
-  const value = new THREE.Color(color);
-  const key = `${value.getHexString()}|${thickness}|${opacity}`;
+function getOutlineMaterial(look: Look) {
+  const key = `${new THREE.Color(look.color).getHexString()}|${look.thickness}|${look.opacity}|${look.transparent}`;
 
   let material = materials.get(key);
 
   if (!material) {
-    material = new THREE.ShaderMaterial({
-      vertexShader,
-      fragmentShader,
-      side: THREE.BackSide,
-      transparent: opacity < 1,
-      uniforms: {
-        color: { value },
-        opacity: { value: opacity },
-        thickness: { value: thickness },
-        resolution: { value: new THREE.Vector2(1, 1) },
-      },
-    });
-
+    material = createOutlineMaterial(look);
     materials.set(key, material);
   }
 
@@ -105,6 +121,29 @@ type Props = {
   thickness?: number;
   opacity?: number;
   renderOrder?: number;
+  /**
+   * Draw in three's transparent pass even at full opacity. `renderOrder` only
+   * sorts within a pass, and the opaque pass is drawn first whatever it says,
+   * so a rim that has to come after something transparent (the Works wash, at
+   * 20, which tests no depth and covers the screen) has to be in that pass.
+   */
+  overlay?: boolean;
+  /**
+   * A 0..1 the owner writes every frame, multiplied into `opacity` as the rim
+   * is drawn: for a rim that fades in and out with its mesh. Such a rim gets a
+   * material of its own rather than the shared one, since the value is written
+   * onto it, and draws in the transparent pass.
+   */
+  fade?: { readonly current: number };
+  /**
+   * A line across the screen the rim fades out below, which the owner writes
+   * every frame: `y` in device pixels up from the bottom of the frame, `band`
+   * how many pixels above it the fade starts. For a mesh cut off under a line
+   * the way a CSS mask would cut it, as the contact's figure is below `lg`.
+   * Like `fade`, it gets the rim a material of its own and the transparent
+   * pass.
+   */
+  cut?: { readonly current: { readonly y: number; readonly band: number } };
 };
 
 /**
@@ -116,6 +155,9 @@ export default function HullOutline({
   thickness = 1.5,
   opacity = 1,
   renderOrder = 10,
+  overlay = false,
+  fade,
+  cut,
 }: Props) {
   const ref = useRef<THREE.Group>(null);
 
@@ -123,10 +165,24 @@ export default function HullOutline({
   const height = useThree((s) => s.size.height);
   const dpr = useThree((s) => s.viewport.dpr);
 
-  const material = useMemo(
-    () => getOutlineMaterial({ color, thickness, opacity }),
-    [color, thickness, opacity],
-  );
+  // a rim whose uniforms are written per frame needs a material of its own
+  const faded = fade !== undefined || cut !== undefined;
+
+  const material = useMemo(() => {
+    const look = {
+      color,
+      thickness,
+      opacity,
+      transparent: overlay || faded || opacity < 1,
+    };
+    return faded ? createOutlineMaterial(look) : getOutlineMaterial(look);
+  }, [color, thickness, opacity, overlay, faded]);
+
+  // only a faded rim's material is this instance's to dispose
+  useEffect(() => {
+    if (!faded) return;
+    return () => material.dispose();
+  }, [material, faded]);
 
   useLayoutEffect(() => {
     material.uniforms.resolution.value.set(width * dpr, height * dpr);
@@ -157,6 +213,21 @@ export default function HullOutline({
     // drawn after the fill so the fill's depth is already there to clip it
     hull.renderOrder = renderOrder;
 
+    // Written as it is drawn, so it is this frame's value whatever priority
+    // the owner wrote it at. `uniformsNeedUpdate` makes three upload it even
+    // when nothing else about the material changed since its last draw.
+    if (fade || cut) {
+      hull.onBeforeRender = () => {
+        const u = material.uniforms;
+        if (fade) u.opacity.value = opacity * fade.current;
+        if (cut) {
+          u.cutY.value = cut.current.y;
+          u.cutBand.value = Math.max(1, cut.current.band);
+        }
+        material.uniformsNeedUpdate = true;
+      };
+    }
+
     // R3F raycasts the entire subtree of any object that has pointer handlers,
     // so without this the hull would double the cost of every pointer move over
     // the model — and, being BackSide, answer with the far side of the mesh.
@@ -167,7 +238,7 @@ export default function HullOutline({
     return () => {
       group.remove(hull);
     };
-  }, [material, renderOrder]);
+  }, [material, renderOrder, fade, cut, opacity]);
 
   return <group ref={ref} />;
 }

@@ -36,6 +36,15 @@
   --breakpoint-lg: 64.5625rem;
 }
 
+/*
+ * `lg` on a squarish screen, 3:2 or squarer (an iPad, or a tablet, in
+ * landscape): the Contact frame then has a lot of height to spare over its
+ * design, and moves the figure and the ring into it (Contact/ContactContent).
+ * Registered after the breakpoints, so it wins over a plain `lg:` (same
+ * specificity, later in the sheet).
+ */
+@custom-variant squarish (@media (width >= 64.5625rem) and (max-aspect-ratio: 3/2));
+
 *,
 *::after,
 *::before {
@@ -416,6 +425,28 @@ html.lenis-stopped {
   .detail-item {
     translate: 0 0;
   }
+}
+
+/*
+ * The contact section — see <ContactContent /> in
+ * src/slices/Contact/scene/ContactContent.tsx.
+ *
+ * Hidden while there is no water over it, so the form can't be tabbed into or
+ * clicked while it isn't there; how much shows in between is an opacity the
+ * script writes (src/slices/Contact/scene/arrival.ts). Only once the script
+ * has armed it (`data-arrive`), so without one the form still shows.
+ */
+.contact-stage[data-arrive]:not([data-shown]) {
+  visibility: hidden;
+}
+
+/* an autofilled field keeps the page's ink and the wash behind it */
+.contact-field:-webkit-autofill,
+.contact-field:-webkit-autofill:hover,
+.contact-field:-webkit-autofill:focus {
+  -webkit-text-fill-color: #000;
+  caret-color: #000;
+  transition: background-color 99999s;
 }
 
 /*
