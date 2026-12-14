@@ -14,6 +14,7 @@ import { createSolidGeometries, SolidKind } from "@/app/components/solids";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { defaultParams } from "../scene-core/params";
 import { setPageCursor } from "@/app/helpers/cursor";
+import { backdropHides } from "@/app/helpers/backdrop";
 
 /**
  * Whether `object` is actually drawn: itself and every ancestor visible.
@@ -350,6 +351,7 @@ export default function Sky() {
   // --- drag-to-rotate
   const dragRef = useRef<Drag | null>(null);
   const hoveredRef = useRef<number | null>(null);
+  const hoverCaster = useMemo(() => new THREE.Raycaster(), []);
   // world-space angular velocity per solid (axis × rad/s), left over from a
   // release and decayed in the frame loop
   const spinVel = useMemo(() => SOLIDS.map(() => new THREE.Vector3()), []);
@@ -431,24 +433,34 @@ export default function Sky() {
     [],
   );
 
-  const onSolidOver = (i: number) => (e: ThreeEvent<PointerEvent>) => {
-    if (!isShown(groupRefs.current[i])) return; // see isShown
-    e.stopPropagation();
-    hoveredRef.current = i;
-    if (!dragRef.current) setPageCursor("grab");
-  };
+  /** Whether a pointer hit on solid `i` is one the solid should answer. */
+  const reachable = (i: number, e: ThreeEvent<PointerEvent>) =>
+    isShown(groupRefs.current[i]) && !backdropHides(e.ray, e.distance);
 
   // Only the solid that took the hover gives the cursor back. A hidden one
   // never took it, and resetting from there would stomp whatever the section
   // actually on screen has set.
-  const onSolidOut = (i: number) => () => {
+  const release = (i: number) => {
     if (hoveredRef.current !== i) return;
     hoveredRef.current = null;
     if (!dragRef.current) setPageCursor("default");
   };
 
+  // Over *and* move: the About plane rises over a solid without the pointer
+  // ever leaving it, so the hover has to be re-earned on every move rather
+  // than once on the way in.
+  const onSolidHover = (i: number) => (e: ThreeEvent<PointerEvent>) => {
+    if (!reachable(i, e)) return release(i);
+    e.stopPropagation();
+    if (hoveredRef.current === i) return;
+    hoveredRef.current = i;
+    if (!dragRef.current) setPageCursor("grab");
+  };
+
+  const onSolidOut = (i: number) => () => release(i);
+
   const onSolidDown = (i: number) => (e: ThreeEvent<PointerEvent>) => {
-    if (!isShown(groupRefs.current[i])) return; // see isShown
+    if (!reachable(i, e)) return;
     e.stopPropagation();
     // Claims the press: keeps the browser from starting a native drag or text
     // selection, and tells <ShootingStars /> this click wasn't aimed at the sky.
@@ -476,6 +488,22 @@ export default function Sky() {
       }
       hoveredRef.current = null;
       setPageCursor("default");
+    }
+
+    // A resting pointer as the page scrolls: R3F only raycasts on pointer
+    // events, so nothing re-picks while the About plane wipes up over a
+    // hovered solid. Re-cast for the one hovered solid and let go once it's
+    // covered or has drifted out from under the pointer.
+    const hovered = hoveredRef.current;
+    if (hovered !== null && !dragRef.current) {
+      const group = groupRefs.current[hovered];
+      if (group) {
+        hoverCaster.setFromCamera(state.pointer, state.camera);
+        const hit = hoverCaster.intersectObject(group, true)[0];
+        if (!hit || backdropHides(hoverCaster.ray, hit.distance)) {
+          release(hovered);
+        }
+      }
     }
 
     const t = state.clock.elapsedTime;
@@ -519,7 +547,8 @@ export default function Sky() {
           ref={(el) => {
             groupRefs.current[i] = el;
           }}
-          onPointerOver={onSolidOver(i)}
+          onPointerOver={onSolidHover(i)}
+          onPointerMove={onSolidHover(i)}
           onPointerOut={onSolidOut(i)}
           onPointerDown={onSolidDown(i)}
         >
