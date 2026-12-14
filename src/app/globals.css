@@ -166,6 +166,152 @@ html.lenis-stopped {
 }
 
 /*
+ * <GlowButton />'s edge, after getlayers.ai's silver button. Three layers, all
+ * cut down to a ring by the same mask trick (content box XOR border box, so
+ * only the padding survives):
+ *
+ * - ::before — a static 140° gradient, 1px. Bright top-left, a fainter catch
+ *   bottom-right, nothing in between. Dimmed until hover.
+ * - ::after — the same ring in solid colour, faded in on hover so the whole
+ *   border lights up.
+ * - .glow-button-orbit — 2px, holding two radial blobs half a lap apart that
+ *   travel the rounded outline on `offset-path`. Theirs are moved by a JS
+ *   spring; this is a plain CSS animation, so no script and no layout reads.
+ *   Where `offset-path` shapes aren't supported the blobs just sit on the
+ *   top-left corner, which is the static look anyway.
+ */
+/* a soft white halo round the whole pill, stronger on hover. Static, so it is
+   painted once — the orbit is what moves. Here rather than as a shadow utility
+   so the hover can transition it alongside the button's press scale. */
+.glow-button {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 0 18px -4px rgb(232 234 239 / 0.28),
+    0 8px 24px rgb(0 0 0 / 0.25);
+  transition:
+    transform 150ms ease,
+    box-shadow 0.3s ease;
+}
+
+.glow-button:hover,
+.glow-button:focus-visible {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    0 0 26px -4px rgb(232 234 239 / 0.45),
+    0 8px 24px rgb(0 0 0 / 0.25);
+}
+
+.glow-button::before,
+.glow-button::after,
+.glow-button-orbit {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+.glow-button::before {
+  z-index: 1;
+  padding: 1px;
+  background: linear-gradient(
+    140deg,
+    rgb(255 255 255 / 0.85) 0%,
+    rgb(255 255 255 / 0.1) 38%,
+    rgb(255 255 255 / 0) 60%,
+    rgb(255 255 255 / 0.5) 100%
+  );
+  opacity: 0.75;
+  transition: opacity 0.3s ease;
+}
+
+.glow-button:hover::before,
+.glow-button:focus-visible::before {
+  opacity: 1;
+}
+
+/* hover fills the ring in: the same 1px, solid all the way round, faded over
+   the gradient (gradients don't transition, opacity does) */
+.glow-button::after {
+  z-index: 1;
+  padding: 1px;
+  background: #e8eaef;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.glow-button:hover::after,
+.glow-button:focus-visible::after {
+  opacity: 1;
+}
+
+.glow-button-orbit {
+  z-index: 1;
+  padding: 1.25px;
+  overflow: hidden;
+  opacity: 0.85;
+}
+
+.glow-button-blob {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 144px;
+  height: 144px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(
+    circle,
+    #fff 0%,
+    #fff 7%,
+    rgb(232 234 239 / 0.85) 18%,
+    rgb(232 234 239 / 0.32) 36%,
+    transparent 60%
+  );
+}
+
+@supports (offset-path: inset(0 round 1px)) {
+  .glow-button-blob {
+    transform: none;
+    offset-path: inset(0 round var(--glow-radius, 0px));
+    offset-rotate: 0deg;
+    animation: glow-button-orbit 4.2s linear infinite;
+  }
+
+  .glow-button-blob + .glow-button-blob {
+    animation-delay: -2.1s;
+  }
+
+  /* <HeadlineDriver /> parks the band while the hero is off screen — no point
+     ticking an orbit nobody can see */
+  [data-parked] .glow-button-blob {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes glow-button-orbit {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow-button-blob {
+    animation: none;
+  }
+}
+
+/*
  * Works posters' buttons — see <WorksPosters /> in
  * src/slices/Works/scene/WorksPosters.tsx.
  *

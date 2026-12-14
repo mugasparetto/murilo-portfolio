@@ -181,6 +181,25 @@ const CARD_CHAMFER = 32;
 const EDGE_LIGHT_R = 180;
 
 /**
+ * The soft white halo round a card, in the hero CTA's settings (`.glow-button`
+ * in globals.css): `0 0 18px -4px`. Only where the pointer is, though: it is
+ * filled with the edge light's own gradient, so it glows on the stretch of
+ * edge nearest the hand and fades out with the light, and it is off (as the
+ * edge light is) when the pointer is away or there's no hovering pointer.
+ *
+ * A box-shadow can't follow the chamfer, so it's drawn in the frame's SVG
+ * instead: the card's shape pulled in by the spread, blurred by half the
+ * shadow's blur (a CSS blur radius is twice the Gaussian's deviation), and
+ * masked to outside the card, as a box-shadow is.
+ */
+const HALO_BLUR = 9;
+const HALO_SPREAD = 4;
+/** its strength right under the pointer, 0–1 */
+const HALO_PEAK = 0.6;
+/** how far past the card the blur is given room, px — 3σ and then some */
+const HALO_PAD = 40;
+
+/**
  * A card's outline as a path in its own pixels: three corners rounded to `r`,
  * the bottom right cut square across by `c`, and the whole thing inset by `i`.
  *
@@ -210,8 +229,9 @@ function cardPath(w: number, h: number, r: number, c: number, i = 0) {
 }
 
 /**
- * A card's fill and outline, cut to the design's shape, and the edge light on
- * the outline (see ./edgeLight).
+ * A card's fill and outline, cut to the design's shape, the edge light on the
+ * outline (see ./edgeLight), and the hero CTA's halo round it where the
+ * pointer is (HALO_BLUR).
  *
  * The card's height is its content's, so the shape is drawn in the card's own
  * pixels, measured, rather than squeezed out of a fixed viewBox. A squeezed
@@ -239,8 +259,11 @@ function CardFrame({ light, plate }: { light: string; plate: string }) {
     const svg = svgRef.current;
     if (!fill || !unit || !svg) return;
 
-    const strokes = svg.querySelectorAll("path");
+    const strokes = svg.querySelectorAll("path:not([data-halo])");
     const gradient = svg.querySelector("radialGradient");
+    const halo = svg.querySelector('path[data-halo="glow"]');
+    const haloCut = svg.querySelector('path[data-halo="cut"]');
+    const haloRegions = svg.querySelectorAll("filter, mask, mask > rect");
 
     const draw = (w: number, h: number) => {
       if (!w || !h) return;
@@ -254,6 +277,15 @@ function CardFrame({ light, plate }: { light: string; plate: string }) {
       const d = cardPath(w, h, r, c, 0.5);
       strokes.forEach((p) => p.setAttribute("d", d));
       gradient?.setAttribute("r", (EDGE_LIGHT_R * u).toFixed(1));
+
+      halo?.setAttribute("d", cardPath(w, h, r, c, HALO_SPREAD));
+      haloCut?.setAttribute("d", cardPath(w, h, r, c));
+      haloRegions.forEach((el) => {
+        el.setAttribute("x", `${-HALO_PAD}`);
+        el.setAttribute("y", `${-HALO_PAD}`);
+        el.setAttribute("width", `${w + HALO_PAD * 2}`);
+        el.setAttribute("height", `${h + HALO_PAD * 2}`);
+      });
     };
 
     const observer = new ResizeObserver(([entry]) =>
@@ -281,9 +313,17 @@ function CardFrame({ light, plate }: { light: string; plate: string }) {
         aria-hidden
         className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/40"
       >
-        {/* the light the pointer casts on the edge, centred by ./edgeLight;
-            parked far off until the pointer first comes near */}
         <defs>
+          {/* the halo's blur and its cut — regions laid by `draw` */}
+          <filter id={`${light}-halo-blur`} filterUnits="userSpaceOnUse">
+            <feGaussianBlur stdDeviation={HALO_BLUR} />
+          </filter>
+          <mask id={`${light}-halo-cut`} maskUnits="userSpaceOnUse">
+            <rect fill="#fff" />
+            <path data-halo="cut" fill="#000" />
+          </mask>
+          {/* the light the pointer casts on the edge, centred by ./edgeLight;
+              parked far off until the pointer first comes near */}
           <radialGradient
             id={light}
             data-edge-light=""
@@ -297,6 +337,18 @@ function CardFrame({ light, plate }: { light: string; plate: string }) {
             <stop offset="1" stopColor="#fff" stopOpacity="0" />
           </radialGradient>
         </defs>
+        <g
+          mask={`url(#${light}-halo-cut)`}
+          className="transition-opacity duration-300"
+          style={{ opacity: `calc(${HALO_PEAK} * var(--edge-lit, 0))` }}
+        >
+          {/* filled with the edge light, so it follows the pointer */}
+          <path
+            data-halo="glow"
+            fill={`url(#${light})`}
+            filter={`url(#${light}-halo-blur)`}
+          />
+        </g>
         <path fill="none" stroke="currentColor" strokeWidth={1.75} />
         <path
           fill="none"
