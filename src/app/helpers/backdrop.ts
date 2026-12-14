@@ -48,6 +48,87 @@ export function backdropCrest(out: THREE.Vector3) {
   return out.copy(crest);
 }
 
+/**
+ * The outline's plane and the axes that flatten it to 2D, derived once per
+ * published outline. The backdrop is a flat mesh, so every point of the loop
+ * lies in one plane.
+ */
+let flat: {
+  source: readonly THREE.Vector3[];
+  plane: THREE.Plane;
+  /** the two world axes the polygon test keeps: the normal's weakest pair */
+  u: "x" | "y" | "z";
+  v: "x" | "y" | "z";
+} | null = null;
+
+function flatOutline() {
+  if (!outline || outline.length < 3) return null;
+  if (flat?.source === outline) return flat;
+
+  // Newell's method: a robust normal for a planar loop, with no need to pick
+  // three points that happen not to be collinear
+  const n = new THREE.Vector3();
+  for (let i = 0; i < outline.length; i++) {
+    const a = outline[i];
+    const b = outline[(i + 1) % outline.length];
+    n.x += (a.y - b.y) * (a.z + b.z);
+    n.y += (a.z - b.z) * (a.x + b.x);
+    n.z += (a.x - b.x) * (a.y + b.y);
+  }
+  if (n.lengthSq() === 0) return null;
+  n.normalize();
+
+  const ax = Math.abs(n.x);
+  const ay = Math.abs(n.y);
+  const az = Math.abs(n.z);
+  const [u, v]: ["x" | "y" | "z", "x" | "y" | "z"] =
+    az >= ax && az >= ay ? ["x", "y"] : ay >= ax ? ["x", "z"] : ["y", "z"];
+
+  flat = {
+    source: outline,
+    plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, outline[0]),
+    u,
+    v,
+  };
+  return flat;
+}
+
+const hitScratch = new THREE.Vector3();
+
+/**
+ * Whether the backdrop stands between the eye and something `distance` along
+ * `ray` — that is, whether a pointer hit that far out is actually covered.
+ *
+ * R3F raycasts only objects with handlers, and the backdrop has none, so a hit
+ * on something behind it (the hero's solids, say) still arrives as if nothing
+ * were in the way. A pick that should respect the plane asks this first.
+ */
+export function backdropHides(ray: THREE.Ray, distance: number) {
+  const f = flatOutline();
+  if (!f || !outline) return false;
+
+  const hit = ray.intersectPlane(f.plane, hitScratch);
+  if (!hit || ray.origin.distanceTo(hit) >= distance) return false;
+
+  // even-odd point-in-polygon on the flattened loop
+  const px = hit[f.u];
+  const py = hit[f.v];
+  let inside = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const xi = outline[i][f.u];
+    const yi = outline[i][f.v];
+    const xj = outline[j][f.u];
+    const yj = outline[j][f.v];
+    if (
+      yi > py !== yj > py &&
+      px < ((xj - xi) * (py - yi)) / (yj - yi) + xi
+    ) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
 /** how far the cut-out's outer contour reaches past the clipped box, in px */
 const BLEED = 200;
 
