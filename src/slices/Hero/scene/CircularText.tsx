@@ -21,6 +21,26 @@ interface CircularTextProps {
   /** Pointer offset is divided by this — higher means a weaker pull. */
   magnetStrength?: number;
   magnetDisabled?: boolean;
+  /**
+   * Draw order for the ring and its centre, for a ring that has to come after
+   * something transparent — the contact's badge, over the Works wash (20).
+   */
+  renderOrder?: number;
+  /**
+   * Frame priority the spin, hover scale and magnet run at. A ring hung off a
+   * camera something else poses partway through the frame has to run after
+   * that, or the pointer is cast from the wrong place: the contact's badge
+   * runs after the tunnel takes the camera (0.5) and the badge is placed
+   * (0.55). Above 0, so before the composer draws at 1.
+   */
+  framePriority?: number;
+  /**
+   * Hover from the frame loop's own pointer test instead of R3F's pointer
+   * events. Those raycast with whatever pose the camera holds between frames,
+   * which for a ring drawn under a camera posed mid-frame is not the one it
+   * was drawn with.
+   */
+  frameHover?: boolean;
 }
 
 /** How each hover mode maps onto the base spin. */
@@ -48,7 +68,7 @@ const FALLBACK_FAMILY = "sans-serif";
 /** One FontFace per URL, shared across every instance and remount. */
 const fontFamilyCache = new Map<string, Promise<string>>();
 
-function loadFontFamily(src: string): Promise<string> {
+export function loadFontFamily(src: string): Promise<string> {
   // Already a family name rather than a URL — hand it straight to the canvas.
   if (!/[/.]/.test(src)) return Promise.resolve(src);
 
@@ -134,6 +154,9 @@ const CircularText: React.FC<CircularTextProps> = ({
   magnetPadding = 20,
   magnetStrength = 5,
   magnetDisabled = false,
+  renderOrder = 0,
+  framePriority = 0,
+  frameHover = false,
 }) => {
   const { gl } = useThree();
   const groupRef = useRef<THREE.Group>(null);
@@ -201,6 +224,9 @@ const CircularText: React.FC<CircularTextProps> = ({
     [],
   );
 
+  /** whether the frame loop last saw the pointer over the ring (`frameHover`) */
+  const frameOverRef = useRef(false);
+
   useFrame((state, delta) => {
     const group = groupRef.current;
     if (!group) return;
@@ -233,8 +259,25 @@ const CircularText: React.FC<CircularTextProps> = ({
     const parent = group.parent;
     const { raycaster, plane, normal, hit, home, target } = magnet;
     target.set(0, 0, 0);
+    let over = false;
 
-    if (!magnetDisabled && parent) {
+    // Shown at all? Only asked for a frame-driven hover: R3F's events already
+    // skip what isn't drawn, and the magnet of a hidden ring is never seen.
+    let shown = true;
+    if (frameHover) {
+      for (let o: THREE.Object3D | null = group; o; o = o.parent) {
+        if (!o.visible) {
+          shown = false;
+          break;
+        }
+      }
+    }
+
+    if ((!magnetDisabled || frameHover) && parent && shown) {
+      // The parent may have been moved earlier this frame (see
+      // `framePriority`), after three last refreshed its matrices.
+      parent.updateWorldMatrix(true, false);
+
       // Cast the pointer at the plane the ring lives in, expressed in world
       // space so any transform on the parent is accounted for.
       home.copy(basePosition).applyMatrix4(parent.matrixWorld);
@@ -248,10 +291,26 @@ const CircularText: React.FC<CircularTextProps> = ({
         parent.worldToLocal(hit).sub(basePosition);
 
         const reach = extent + magnetPadding;
-        if (Math.abs(hit.x) < reach && Math.abs(hit.y) < reach) {
+        if (
+          !magnetDisabled &&
+          Math.abs(hit.x) < reach &&
+          Math.abs(hit.y) < reach
+        ) {
           target.copy(hit).divideScalar(magnetStrength);
         }
+
+        // the hit circle, where it is drawn: pulled and scaled
+        const r = extent * scaleRef.current;
+        const dx = hit.x - magnetOffsetRef.current.x;
+        const dy = hit.y - magnetOffsetRef.current.y;
+        over = dx * dx + dy * dy < r * r;
       }
+    }
+
+    if (frameHover && over !== frameOverRef.current) {
+      frameOverRef.current = over;
+      if (over) handlePointerOver();
+      else handlePointerOut();
     }
 
     // Snapping back is deliberately lazier than being pulled in.
@@ -264,7 +323,7 @@ const CircularText: React.FC<CircularTextProps> = ({
     offset.z = THREE.MathUtils.damp(offset.z, target.z, lambda, delta);
 
     group.position.copy(basePosition).add(offset);
-  });
+  }, framePriority);
 
   const applyState = useCallback((timeScale: number, scale: number) => {
     targetTimeScaleRef.current = timeScale;
@@ -289,13 +348,16 @@ const CircularText: React.FC<CircularTextProps> = ({
           object's descendants too — keeping them off the group means the ring
           and the sprite are never tested on pointermove. `material.visible`
           skips the draw while leaving the mesh raycastable. */}
-      <mesh onPointerOver={handlePointerOver} onPointerOut={handlePointerOut}>
+      <mesh
+        onPointerOver={frameHover ? undefined : handlePointerOver}
+        onPointerOut={frameHover ? undefined : handlePointerOut}
+      >
         <circleGeometry args={[extent, 32]} />
         <meshBasicMaterial visible={false} />
       </mesh>
 
       {ringTexture && (
-        <mesh>
+        <mesh renderOrder={renderOrder}>
           <planeGeometry args={[extent * 2, extent * 2]} />
           <meshBasicMaterial
             map={ringTexture}
@@ -306,8 +368,17 @@ const CircularText: React.FC<CircularTextProps> = ({
         </mesh>
       )}
 
-      <sprite scale={[centerImageSize, centerImageSize, 1]}>
-        <spriteMaterial map={centerTexture} transparent depthWrite={false} />
+      {/* tinted with the ring, so a black ring has a black centre */}
+      <sprite
+        scale={[centerImageSize, centerImageSize, 1]}
+        renderOrder={renderOrder}
+      >
+        <spriteMaterial
+          map={centerTexture}
+          color={color}
+          transparent
+          depthWrite={false}
+        />
       </sprite>
     </group>
   );

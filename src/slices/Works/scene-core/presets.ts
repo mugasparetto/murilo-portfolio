@@ -8,6 +8,7 @@ import {
   distanceAtProgress,
   distanceOf,
   proximityWarnings,
+  submersion,
   type CompiledPath,
   type TunnelCard,
   type TunnelSegment,
@@ -1499,6 +1500,61 @@ function handoverOf(t: Tunnel) {
  */
 export function wallHandoverVh(count: number, compact = false) {
   return handoverOf(paced(count, compact));
+}
+
+/* ==========================================================================
+   Under the water
+   ========================================================================== */
+
+/**
+ * How far under counts as under: the wash has the whole frame by here. Its
+ * alpha is the submersion, so what is behind it adds under a thousandth to
+ * any pixel, and ../scene/Scene stops drawing the tunnel.
+ */
+export const WASH_FULL = 0.999;
+
+const washes = new Map<string, number>();
+
+/**
+ * How much of the section's scroll is spent fully under water, in vh: from
+ * the frame the wash has the whole screen to the end of the flight.
+ *
+ * Nothing on screen moves over that stretch. The wash is drawn in screen space
+ * (see ../scene/Scene), so the camera's last run down the tube shows nothing.
+ * So the section leaves it off (../index): its scroll ends on the frame the
+ * wash is whole, and the Contact slice, laid over its last screen, is in place
+ * on that frame (../../Contact).
+ *
+ * Zero for a path with no pool, where there is nothing to be under.
+ */
+export function washVh(count: number, compact = false) {
+  const t = paced(count, compact);
+  const key = `${count}:${compact}`;
+
+  const hit = washes.get(key);
+  if (hit !== undefined) return hit;
+
+  const { pool, scale } = t.path;
+  let vh = 0;
+
+  if (pool != null) {
+    // submersion only rises along the flight, so bisect for where it is whole
+    const under = (p: number) => submersion(pool - distanceOn(t, p), scale);
+    let lo = 0;
+    let hi = 1;
+
+    if (under(hi) >= WASH_FULL) {
+      for (let i = 0; i < 40; i++) {
+        const mid = (lo + hi) / 2;
+        if (under(mid) < WASH_FULL) lo = mid;
+        else hi = mid;
+      }
+      vh = (1 - hi) * (sectionVhOf(t) - 100);
+    }
+  }
+
+  washes.set(key, vh);
+  return vh;
 }
 
 /* ==========================================================================

@@ -334,6 +334,33 @@ export const POOL = {
 };
 
 /**
+ * The wash's calm patch, behind the contact's copy — see ../scene/washCalm.
+ * Inside the box the fluid is pulled part of the way to its own grey and part
+ * of the way to a light, feathered out over `soft` either side of each edge.
+ */
+export const CALM = {
+  /** how far in the patch goes at rest… */
+  amount: 0.42,
+  /** …and how much further while a field has focus */
+  typing: 0.16,
+  /** share of the way to grey, and to the light, at a calm of 1 */
+  grey: 0.35,
+  light: 0.42,
+  /**
+   * The light, linear. Under the door's peaks, which run past 1 for the bloom
+   * to take: a patch that bloomed would haze the type laid on it.
+   */
+  level: 0.82,
+  /** the feather either side of an edge, as a share of the screen's height */
+  soft: 0.1,
+  /** how fast the wash runs while a field has focus, as a share of its pace */
+  typingPace: 0.18,
+};
+
+/** a number as a GLSL float literal */
+const glslFloat = (n: number) => n.toFixed(4);
+
+/**
  * The pool, in the hero door's material: the same pattern, palette and
  * intensity (`doorPattern` in app/components/fluidShader), so the tunnel ends
  * on the door the page opened with. Past 1 like the door, so the bloom takes
@@ -366,6 +393,9 @@ const FLUID_FRAG = /* glsl */ `
   uniform float uAspect;
   uniform float uRim;
   uniform float uZoom;
+  uniform vec4 uCalm;
+  uniform float uCalmAmt;
+  uniform float uCalmSoft;
   #ifdef STIR
   uniform sampler2D iFluid;
   uniform float uDistortionAmount;
@@ -380,6 +410,19 @@ const FLUID_FRAG = /* glsl */ `
     p += texture2D(iFluid, vUv).xy * (0.5 * uDistortionAmount);
     #endif
     vec3 col = doorPattern(p, uTime);
+
+    // the calm patch (see CALM): uCalm is its box in vUv, x0 y0 x1 y1, and
+    // the feather is the same on screen both ways
+    if (uCalmAmt > 0.0) {
+      vec2 s = vec2(uCalmSoft / uAspect, uCalmSoft);
+      vec2 inside =
+        smoothstep(uCalm.xy - s, uCalm.xy + s, vUv) *
+        (1.0 - smoothstep(uCalm.zw - s, uCalm.zw + s, vUv));
+      float calm = inside.x * inside.y * uCalmAmt;
+      float grey = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(col, vec3(grey), calm * ${glslFloat(CALM.grey)});
+      col = mix(col, vec3(${glslFloat(CALM.level)}), calm * ${glslFloat(CALM.light)});
+    }
 
     float a = uFade * mix(1.0, 1.0 - smoothstep(0.40, 0.50, length(uv)), uRim);
     #ifdef FOG
@@ -413,6 +456,9 @@ export function makeFluidMaterial({ rim, zoom, fog, stir }: FluidOptions) {
       uAspect: { value: 1 },
       uRim: { value: rim },
       uZoom: { value: zoom },
+      uCalm: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uCalmAmt: { value: 0 },
+      uCalmSoft: { value: CALM.soft },
       iFluid: { value: null as THREE.Texture | null },
       uDistortionAmount: { value: defaultParams.distortionAmount },
       uSeed: { value: 0 },

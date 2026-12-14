@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef } from "react";
-import { ReactLenis } from "lenis/react";
+import { RefObject, useEffect, useRef } from "react";
+import { ReactLenis, useLenis } from "lenis/react";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import SceneManager from "./SceneManager";
@@ -77,7 +77,43 @@ export default function ClientProvider({
         <main ref={eventSourceRef} style={{ position: "relative" }}>
           {children}
         </main>
+        <LenisLimitWatch content={eventSourceRef} />
       </SceneRegistryProvider>
     </ReactLenis>
   );
+}
+
+/**
+ * Keeps Lenis's scroll limit in step with the page's height.
+ *
+ * Lenis measures the page again only when its content box, `<html>`, changes
+ * size. `html` and `body` are `height: 100%` (globals.css), so that box is the
+ * viewport and does not change when the content grows or shrinks. A page that
+ * got shorter (the contact form giving way to its thank-you, for one) left
+ * Lenis aiming at the old bottom. Chrome clamps that `scrollTo`. iOS Safari
+ * reports the overshoot in `window.scrollY`, which the canvas is placed from
+ * (see ../hooks/ScrollY), so the scene carried on scrolling after the copy
+ * had stopped.
+ *
+ * Only the dimensions are re-read, as Lenis's own observer does. A full
+ * `lenis.resize()` would also reset the scroll to where it is, cutting short a
+ * glide that is still going.
+ */
+function LenisLimitWatch({
+  content,
+}: {
+  content: RefObject<HTMLElement | null>;
+}) {
+  const lenis = useLenis();
+
+  useEffect(() => {
+    const el = content.current;
+    if (!lenis || !el) return;
+
+    const ro = new ResizeObserver(() => lenis.dimensions.resize());
+    ro.observe(el, { box: "border-box" });
+    return () => ro.disconnect();
+  }, [lenis, content]);
+
+  return null;
 }
