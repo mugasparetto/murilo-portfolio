@@ -18,6 +18,7 @@ import { GLTF } from "three-stdlib";
 
 import HullOutline from "@/app/components/HullOutline";
 import { setPageCursor } from "@/app/helpers/cursor";
+import { claimPress } from "@/app/helpers/press";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import type { DoorProjection } from "../scene-core/doorProjection";
 
@@ -569,6 +570,7 @@ export default function Model({ doorProjectionRef, ...props }: Props) {
             ref={hit}
             onPointerEnter={() => setHovered(true)}
             onPointerLeave={() => setHovered(false)}
+            onPointerDown={(e) => claimPress(e.nativeEvent)}
             onClick={handleClick}
           >
             <boxGeometry />

@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 
 import { setPageCursor } from "@/app/helpers/cursor";
+import { INTERACTIVE } from "@/app/helpers/press";
 
 import { posterSpans, TUNNEL } from "../scene-core/presets";
 import { posterOnScreen, tunnelResources } from "../scene-core/resources";
@@ -93,10 +94,6 @@ const BORDER_PX = 1;
  * and `px` how far in that falls off, in CSS px.
  */
 const GLOW = { border: 4, inner: 0.05, px: 18 };
-
-/** what a link, a field or a button looks like to the pointer */
-const INTERACTIVE =
-  "a, button, input, select, textarea, label, [role='button']";
 
 /**
  * The images, by URL, kept for the life of the page like the rest of the

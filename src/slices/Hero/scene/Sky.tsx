@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
 import { useThree, useFrame, type ThreeEvent } from "@react-three/fiber";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
@@ -15,6 +15,7 @@ import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { defaultParams } from "../scene-core/params";
 import { setPageCursor } from "@/app/helpers/cursor";
 import { backdropHides } from "@/app/helpers/backdrop";
+import { claimPress } from "@/app/helpers/press";
 
 /**
  * Whether `object` is actually drawn: itself and every ancestor visible.
@@ -220,7 +221,12 @@ const RELEASE_STALE_MS = 80;
 
 type Drag = { index: number; x: number; y: number; t: number };
 
-export default function Sky() {
+type Props = {
+  /** <Door />'s pointer test, for <ShootingStars /> */
+  doorHoveredRef?: RefObject<boolean>;
+};
+
+export default function Sky({ doorHoveredRef }: Props) {
   const { size, gl, camera } = useThree();
   const dpr = gl.getPixelRatio();
   const { up } = useBreakpoints(BREAKPOINTS, { clientOnly: true });
@@ -462,9 +468,8 @@ export default function Sky() {
   const onSolidDown = (i: number) => (e: ThreeEvent<PointerEvent>) => {
     if (!reachable(i, e)) return;
     e.stopPropagation();
-    // Claims the press: keeps the browser from starting a native drag or text
-    // selection, and tells <ShootingStars /> this click wasn't aimed at the sky.
-    e.nativeEvent.preventDefault();
+    // tells <ShootingStars /> this click wasn't aimed at the sky
+    claimPress(e.nativeEvent);
 
     spinVel[i].set(0, 0, 0);
     dragRef.current = {
@@ -601,6 +606,7 @@ export default function Sky() {
         minInterval={5}
         maxInterval={7}
         globalMinGap={8}
+        doorHoveredRef={doorHoveredRef}
       />
     </group>
   );
