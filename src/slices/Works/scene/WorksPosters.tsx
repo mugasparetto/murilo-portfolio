@@ -46,8 +46,8 @@ import { workLive, workTitle, workUrl, workYear, type WorkItem } from "./works";
  *
  * The nav's: the white Contact pill for "view project", an outlined one beside
  * it for "live website" — left out when the work has none. Their labels roll
- * like the nav's links, and their icons (an eye, an arrow) fly through like
- * the hero CTA's.
+ * like the nav's links, and their icons (an eye, an arrow) roll with them. The
+ * hero's CTA and the contact form's button share both (`Roll`, `Fly`).
  * They sit side by side under the name — stacked, below `lg` — and fade with it: only there to be
  * clicked, or tabbed to, while their work is up (`data-on`, `data-shown`).
  * The pointer or the keyboard's focus on them lights their poster's border.
