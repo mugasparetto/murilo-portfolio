@@ -129,8 +129,12 @@ export default function Terrain({
         uEdgePad: { value: params.edgePad },
 
         uLineWidth: { value: params.lineWidth },
-        uLineColor: { value: new THREE.Color(0x9a9a9a) },
+        uLineColor: { value: new THREE.Color(0xbebebe) },
         uFillColor: { value: new THREE.Color(0x000000) },
+        uLineFadeNear: { value: params.lineFadeNear },
+        uLineFadeFar: { value: params.lineFadeFar },
+        uLineFadePower: { value: params.lineFadePower },
+        uLineFadeMin: { value: params.lineFadeMin },
 
         uMaskNearZ: { value: params.maskNearZ },
         uMaskFarZ: { value: params.maskFarZ },
@@ -229,6 +233,10 @@ export default function Terrain({
 
     const dpr = gl.getPixelRatio();
     material.uniforms.uLineWidth.value = params.lineWidth * dpr;
+    material.uniforms.uLineFadeNear.value = params.lineFadeNear;
+    material.uniforms.uLineFadeFar.value = params.lineFadeFar;
+    material.uniforms.uLineFadePower.value = params.lineFadePower;
+    material.uniforms.uLineFadeMin.value = params.lineFadeMin;
 
     material.uniforms.uBowlStrength.value = params.bowlStrength;
     material.uniforms.uBowlPower.value = params.bowlPower;

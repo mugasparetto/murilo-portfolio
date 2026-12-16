@@ -66,11 +66,7 @@ function ringX(aspect: number, p: SceneParams) {
   return Math.min(RING_POSITION[0], (doorEdge + screenEdge) / 2);
 }
 
-type Props = {
-  scrollRef: RefObject<HTMLDivElement | null>;
-};
-
-export default function Scene({ scrollRef }: Props) {
+export default function Scene() {
   const { camera, size } = useThree();
   const controlsRef = useRef<any>(null);
   const { up } = useBreakpoints(BREAKPOINTS, { clientOnly: true });
@@ -133,30 +129,30 @@ export default function Scene({ scrollRef }: Props) {
   }, [applyCameraFromParams]);
 
   // GUI wiring
-  // useLilGui(paramsRef.current, {
-  //   onCameraChange: () => {
-  //     applyCameraFromParams();
-  //     forceRender();
-  //   },
-  //   onRebuildTerrain: () => {
-  //     forceRender();
-  //   },
-  //   onStepsChange: () => {
-  //     forceRender();
-  //   },
-  //   onDoorChange: () => {
-  //     forceRender();
-  //   },
-  //   onGroupChange: () => {
-  //     forceRender();
-  //   },
-  //   onFluidChange: () => {
-  //     forceRender();
-  //   },
-  //   onRebuildMountain: () => {
-  //     forceRender();
-  //   },
-  // });
+  useLilGui(paramsRef.current, {
+    onCameraChange: () => {
+      applyCameraFromParams();
+      forceRender();
+    },
+    onRebuildTerrain: () => {
+      forceRender();
+    },
+    onStepsChange: () => {
+      forceRender();
+    },
+    onDoorChange: () => {
+      forceRender();
+    },
+    onGroupChange: () => {
+      forceRender();
+    },
+    onFluidChange: () => {
+      forceRender();
+    },
+    onRebuildMountain: () => {
+      forceRender();
+    },
+  });
 
   const p = paramsRef.current;
 
@@ -236,7 +232,7 @@ export default function Scene({ scrollRef }: Props) {
             scrollWindow={{ startVh: 0, endVh: 75 }}
           >
             <HumanDestruction
-              scale={80}
+              scale={90}
               position={[0, 25, -50]}
               rotation={[0, Math.PI, 0]}
               doorProjectionRef={doorProjectionRef}

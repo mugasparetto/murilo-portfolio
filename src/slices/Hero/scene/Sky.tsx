@@ -145,8 +145,8 @@ const depthOf = (p: Placement) => (p.position ? p.position[2] : p.z);
  */
 const TIERS = [
   // { until: -6000, linewidth: 1.6, opacity: 1 },
-  { until: -26000, linewidth: 1, opacity: 0.4 },
-  { until: -Infinity, linewidth: 2, opacity: 0.4 },
+  { until: -26000, linewidth: 1.25, opacity: 0.15 },
+  { until: -Infinity, linewidth: 2, opacity: 0.3 },
 ];
 
 const tierOf = (z: number) => TIERS.findIndex((t) => z > t.until);
@@ -393,11 +393,7 @@ export default function Sky({ doorHoveredRef }: Props) {
       const { right, up, axis, q } = tmp;
       right.setFromMatrixColumn(camera.matrixWorld, 0);
       up.setFromMatrixColumn(camera.matrixWorld, 1);
-      axis
-        .copy(up)
-        .multiplyScalar(dx)
-        .addScaledVector(right, dy)
-        .normalize();
+      axis.copy(up).multiplyScalar(dx).addScaledVector(right, dy).normalize();
 
       // the group's parent is an unrotated <group>, so world axes apply as-is
       group.quaternion.premultiply(q.setFromAxisAngle(axis, angle));

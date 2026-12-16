@@ -55,6 +55,10 @@ export function useLilGui(params: SceneParams, cb: Callbacks) {
     terrainFolder.add(params, "scrollSpeed", 0, 600, 1);
     terrainFolder.add(params, "speedMul", 0, 5, 0.01);
     terrainFolder.add(params, "lineWidth", 0.5, 8, 0.01);
+    terrainFolder.add(params, "lineFadeNear", 0, 10000, 10);
+    terrainFolder.add(params, "lineFadeFar", 1000, 25000, 10);
+    terrainFolder.add(params, "lineFadePower", 0.2, 6, 0.01);
+    terrainFolder.add(params, "lineFadeMin", 0, 1, 0.01);
 
     terrainFolder.add(params, "edgePower", 0.5, 8, 0.01);
     terrainFolder.add(params, "edgePad", 0, 3500, 1);

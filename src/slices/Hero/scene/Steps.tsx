@@ -116,7 +116,7 @@ export default function Steps({
     m.depthTest = true;
     m.depthWrite = false;
     m.transparent = true;
-    m.opacity = 1.0;
+    m.opacity = 0.2;
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

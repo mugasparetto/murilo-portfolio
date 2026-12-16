@@ -19,6 +19,14 @@ export type SceneParams = {
   speedMul: number;
   scrollSpeed: number;
   lineWidth: number;
+  /** distance from the camera at which the lines start to dim */
+  lineFadeNear: number;
+  /** distance at which they have dimmed all the way to `lineFadeMin` */
+  lineFadeFar: number;
+  /** above 1 they lose most of their brightness early, below 1 late */
+  lineFadePower: number;
+  /** what's left of their brightness at the horizon, 0 to 1 */
+  lineFadeMin: number;
 
   edgePower: number;
   edgePad: number;
@@ -137,6 +145,10 @@ export const defaultParams: SceneParams = {
   speedMul: 0.3,
   scrollSpeed: 120,
   lineWidth: 0.8,
+  lineFadeNear: 3500,
+  lineFadeFar: 14000,
+  lineFadePower: 2.5,
+  lineFadeMin: 0.08,
 
   edgePower: 2.28,
   edgePad: 1200,
@@ -180,7 +192,7 @@ export const defaultParams: SceneParams = {
   mountainPosY: -470,
   mountainPosZ: -15000,
   mountainOpacity: 1,
-  mountainColor: "#4e4e4e",
+  mountainColor: "#3e3e3e",
   mountainFillColor: "#000000",
   mountainAdditive: 0,
   mountainFadeHeight: 0,
