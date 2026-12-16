@@ -45,7 +45,7 @@ import { flyToWorks } from "./worksScroll";
 const TYPE =
   "text-[0.625rem] tracking-[0.2em] uppercase leading-none [text-shadow:0_0_10px_#000,0_0_10px_#000] md:text-xs";
 
-/** the cue's ease, from its drip in globals.css */
+/** the ease the counter's digits roll on */
 const EASE = "ease-[cubic-bezier(0.65,0,0.35,1)]";
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -141,9 +141,9 @@ export default function WorksHud({ titles }: { titles: string[] }) {
       style={blockInset}
       className={`pointer-events-none fixed inset-0 z-20 transition-opacity max-xl:hidden duration-500 select-none [--hud-rise:40%] motion-reduce:[--hud-rise:0%] ${on ? "opacity-100" : "opacity-0"}`}
     >
-      {/* The corner row. Right, bottom and height are <ScrollCue />'s, which
-          are <SiteNav />'s: 40px at the inset below md, the 50px pill 24px up
-          from md. */}
+      {/* The corner row. Bottom and height are <ScrollCue />'s, which are
+          <SiteNav />'s: 40px at the inset below md, the 50px pill 24px up from
+          md. Its right edge is the block inset. */}
       <div className="absolute right-(--block-inset) bottom-(--block-inset) flex h-10 items-center gap-3 md:right-(--block-inset-md) md:bottom-6 md:h-12.5 md:gap-4">
         {/* the section's name — decoration: its heading for assistive tech is
             the sr-only one in ../index */}
