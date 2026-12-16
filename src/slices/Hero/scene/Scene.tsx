@@ -23,7 +23,7 @@ import {
 import Terrain from "./Terrain";
 import Mountains from "./Mountains";
 import Steps from "./Steps";
-import Door from "./Door";
+import Door, { DOOR_WIDTH } from "./Door";
 import Sky from "./Sky";
 import HumanDestruction from "./HumanModelDestruction";
 import { useFluidMaterials } from "@/app/components/FluidMaterial";
@@ -35,13 +35,43 @@ import { NameDriver } from "./Name";
 import { HeadlineDriver } from "./Headline";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import CircularText from "./CircularText";
+import { FOV, HERO_POSE } from "@/app/components/poses";
+
+/** Where the "available for new projects" ring hangs when there is room for it. */
+const RING_POSITION = [1050, 840, -1500] as const;
+
+/** Distance from the hero's camera to a point, along the way it looks. */
+const heroDepth = (() => {
+  const eye = new THREE.Vector3(...HERO_POSE.position);
+  const forward = new THREE.Vector3(...HERO_POSE.lookAt).sub(eye).normalize();
+  const point = new THREE.Vector3();
+  return (x: number, y: number, z: number) =>
+    point.set(x, y, z).sub(eye).dot(forward);
+})();
+
+/**
+ * The ring's x. The fov is vertical, so a narrower window brings the screen's
+ * edge in towards a ring that stays put: on a portrait tablet it ended up
+ * against the edge, or past it. There it hangs midway between the door and the
+ * edge instead, and anything wider keeps {@link RING_POSITION}.
+ */
+function ringX(aspect: number, p: SceneParams) {
+  const depth = heroDepth(...RING_POSITION);
+  const screenEdge = Math.tan((FOV * Math.PI) / 360) * depth * aspect;
+  // the door is further back, so bring its edge up to the ring's depth
+  const doorEdge =
+    (p.doorX + (DOOR_WIDTH * p.doorScaleX) / 2) *
+    (depth / heroDepth(p.doorX, p.doorY + p.groupY, p.doorZ));
+
+  return Math.min(RING_POSITION[0], (doorEdge + screenEdge) / 2);
+}
 
 type Props = {
   scrollRef: RefObject<HTMLDivElement | null>;
 };
 
 export default function Scene({ scrollRef }: Props) {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   const controlsRef = useRef<any>(null);
   const { up } = useBreakpoints(BREAKPOINTS, { clientOnly: true });
 
@@ -232,7 +262,11 @@ export default function Scene({ scrollRef }: Props) {
         {up.md && (
           <Suspense fallback={null}>
             <CircularText
-              position={[1000, 840, -1500]}
+              position={[
+                ringX(size.width / size.height, p),
+                RING_POSITION[1],
+                RING_POSITION[2],
+              ]}
               fontSize={55}
               radius={270}
               text="AVAILABLE FOR * NEW PROJECTS * "

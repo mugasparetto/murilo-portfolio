@@ -37,7 +37,7 @@ type Props = {
 
 const BLOOM_LAYER = 1;
 
-const DOOR_WIDTH = 800;
+export const DOOR_WIDTH = 800;
 const DOOR_HEIGHT = 1600;
 
 export default function Door({
