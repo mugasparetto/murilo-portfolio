@@ -209,6 +209,7 @@ export default function Scene({ scrollRef }: Props) {
               scale={80}
               position={[0, 25, -50]}
               rotation={[0, Math.PI, 0]}
+              doorProjectionRef={doorProjectionRef}
             />
           </Steps>
           <Door

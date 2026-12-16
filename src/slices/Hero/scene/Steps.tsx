@@ -1,6 +1,6 @@
 "use client";
 
-import { RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { SceneParams } from "../scene-core/params";
 import { useThree, useFrame } from "@react-three/fiber";
@@ -29,22 +29,21 @@ import type { DoorImage } from "../scene-core/doorImage";
  * Scroll progress past which the figure, and then the staircase itself, leave
  * the scene.
  *
- * The figure is unmounted. `visible = false` only skips the draw: neither
- * three's raycaster nor R3F's event layer looks at it — R3F raycasts every
- * object that carries a handler directly — so a hidden figure goes on hovering
- * and answering clicks from what is, on screen, empty sky.
+ * Both are hidden, never unmounted. Unmounting is the only exit that doesn't
+ * survive a scroll wobbling over the line: every crossing re-ran the figure's
+ * mount (its material clones, the animation mixer's setup, the first skinned
+ * draw's program) and back-and-forth scrolling near the threshold hitched.
+ * Hidden, a crossing is one boolean.
  *
- * The staircase is hidden instead, and everything it costs per frame is gated
- * behind `active` below — the draw is the smaller half of that bill. It can
- * afford to stay because none of it is interactive: no handler anywhere in
- * <OutlinedSolid />, so R3F never raycasts it and there's no phantom hit area
- * to leave behind.
+ * `visible = false` only skips the draw, though: R3F raycasts every object
+ * that carries a handler and pays no attention to it. The figure is the one
+ * interactive thing in here, so it switches its own pointer target off — once
+ * it has walked through the door, which is well before this, and whenever
+ * anything above it is hidden. See <HumanDestruction />.
  *
- * Hiding is also the only exit that survives a scroll wobbling over the line.
- * Unmounting runs the disposal below, so every crossing rebuilds the geometry,
- * the fat-line material and the reflection shader — a program recompile — and
- * back-and-forth scrolling near the threshold flickers. Hidden, a crossing is
- * one boolean.
+ * The staircase has no handler anywhere in <OutlinedSolid />, so there's no
+ * phantom hit area to leave behind, and everything it costs per frame is gated
+ * behind `active` below — the draw is the smaller half of that bill.
  */
 const HUMAN_EXIT = 0.955;
 const STEPS_EXIT = 0.999;
@@ -77,15 +76,8 @@ export default function Steps({
   const stepsPivot = useRef<THREE.Group>(null);
   const steps = useRef<THREE.Group>(null);
 
-  // What's currently in the scene.
-  const [humanMounted, setHumanMounted] = useState(true);
-
-  /**
-   * Mirrors the state above so the frame loop can spot a crossing on its own.
-   * Pushing the state every frame and letting React bail out on the unchanged
-   * value would still cost a render attempt per frame.
-   */
-  const mounted = useRef({ human: true });
+  /** Wraps the children (the figure) so the gate below can hide them. */
+  const human = useRef<THREE.Group>(null);
 
   /**
    * Whether the staircase is still on screen. A ref, not state: the whole
@@ -282,12 +274,7 @@ export default function Steps({
     active.current = staircase;
     if (stepsRoot.current) stepsRoot.current.visible = staircase;
 
-    const human = t < HUMAN_EXIT;
-
-    if (mounted.current.human !== human) {
-      mounted.current.human = human;
-      setHumanMounted(human);
-    }
+    if (human.current) human.current.visible = t < HUMAN_EXIT;
   });
 
   // Door look/time/colors ride along on the shared uniform objects, so all we
@@ -391,7 +378,7 @@ export default function Steps({
               fillMaterial={fillMat}
               scale={[1, 1, 0.98]}
             />
-            {humanMounted && children}
+            <group ref={human}>{children}</group>
           </group>
           {Array.from({ length: stepCount - 1 }).map((_, i) => (
             <group
