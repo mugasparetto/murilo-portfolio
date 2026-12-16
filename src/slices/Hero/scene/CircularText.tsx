@@ -3,6 +3,8 @@ import * as THREE from "three";
 import { useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 
+import { claimPress } from "@/app/helpers/press";
+
 interface CircularTextProps {
   text: string;
   radius?: number;
@@ -351,6 +353,9 @@ const CircularText: React.FC<CircularTextProps> = ({
       <mesh
         onPointerOver={frameHover ? undefined : handlePointerOver}
         onPointerOut={frameHover ? undefined : handlePointerOut}
+        onPointerDown={
+          frameHover ? undefined : (e) => claimPress(e.nativeEvent)
+        }
       >
         <circleGeometry args={[extent, 32]} />
         <meshBasicMaterial visible={false} />

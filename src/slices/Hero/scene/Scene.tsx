@@ -222,7 +222,7 @@ export default function Scene({ scrollRef }: Props) {
           />
         </group>
 
-        <Sky />
+        <Sky doorHoveredRef={pointerActiveRef} />
 
         {/* the name, headline and cta are DOM overlays in <Hero />; these only
             drive them */}

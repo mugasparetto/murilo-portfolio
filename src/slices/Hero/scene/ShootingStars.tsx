@@ -4,6 +4,8 @@ import { useMemo, useRef, useEffect, RefObject } from "react";
 import * as THREE from "three";
 import { useFrame, useThree, RootState } from "@react-three/fiber";
 
+import { backdropHides } from "@/app/helpers/backdrop";
+import { INTERACTIVE, isPressClaimed } from "@/app/helpers/press";
 import SkyBoundsDebug from "./SkyBoundsDebug";
 
 type Star = {
@@ -264,6 +266,7 @@ export default function ShootingStars({
 
   trailThickness = 22,
   globalMinGap = 4,
+  doorHoveredRef,
 }: {
   domeRadius?: number;
   poolSize?: number;
@@ -271,6 +274,8 @@ export default function ShootingStars({
   maxInterval?: number;
   trailThickness?: number;
   globalMinGap?: number;
+  /** whether the pointer is on the door, where a click is not for the sky */
+  doorHoveredRef?: RefObject<boolean>;
 }) {
   const starsRef = useRef<Star[]>([]);
   const readyRef = useRef(false);
@@ -292,7 +297,7 @@ export default function ShootingStars({
   }, [poolSize, minInterval, maxInterval, globalMinGap]);
 
   const lastSpawnAtRef = useRef<number>(-1e9);
-  const clickQueueRef = useRef<{ x: number; y: number }[]>([]);
+  const clickQueueRef = useRef<{ x: number; y: number; event: Event }[]>([]);
 
   const trailRef = useRef<THREE.InstancedMesh>(null);
   const headRef = useRef<THREE.InstancedMesh>(null);
@@ -330,6 +335,10 @@ export default function ShootingStars({
     const target = new THREE.Vector3();
     const hit = raycaster.ray.intersectPlane(plane, target);
     if (!hit) return;
+
+    // the About plane is over the sky here, so the click was on that section
+    const { ray } = raycaster;
+    if (backdropHides(ray, ray.origin.distanceTo(target))) return;
 
     // Clamp target inside bounds
     target.y = THREE.MathUtils.clamp(
@@ -481,6 +490,9 @@ export default function ShootingStars({
     // click spawns (always)
     while (clickQueueRef.current.length > 0) {
       const pointer = clickQueueRef.current.shift()!;
+      // Asked here rather than in the listener, so it doesn't matter whether
+      // the scene's own pointer handlers ran before or after it.
+      if (isPressClaimed(pointer.event) || doorHoveredRef?.current) continue;
       spawnToPointer(state, pointer);
     }
 
@@ -610,21 +622,24 @@ export default function ShootingStars({
     if (head.instanceColor) head.instanceColor.needsUpdate = true;
   });
 
-  const { gl } = useThree();
+  const gl = useThree((s) => s.gl);
+  // The canvas's event source, <main>. The nav and the scroll rail are mounted
+  // outside it, so a press on either never gets here.
+  const source = useThree((s) => s.events.connected) as HTMLElement | undefined;
   useEffect(() => {
-    const el = document.documentElement; // this is the scroll container that receives events
     const onPointerDown = (e: PointerEvent) => {
-      // already claimed by something in the scene — a grabbed solid in <Sky />
-      if (e.defaultPrevented) return;
+      // a finger down is nearly always the start of a scroll
+      if (e.pointerType === "touch" || e.button !== 0) return;
+      if (e.target instanceof Element && e.target.closest(INTERACTIVE)) return;
       const rect = (gl.domElement as HTMLCanvasElement).getBoundingClientRect();
       const x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       const y = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
-      clickQueueRef.current.push({ x, y });
+      clickQueueRef.current.push({ x, y, event: e });
     };
 
-    el?.addEventListener("pointerdown", onPointerDown);
-    return () => el?.removeEventListener("pointerdown", onPointerDown);
-  }, [gl]);
+    source?.addEventListener("pointerdown", onPointerDown);
+    return () => source?.removeEventListener("pointerdown", onPointerDown);
+  }, [gl, source]);
 
   return (
     <group>
