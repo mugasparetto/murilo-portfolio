@@ -19,12 +19,22 @@ import {
 } from "@/app/helpers/scroll"; // <- adjust path
 
 import type { DoorProjection } from "../scene-core/doorProjection";
+import { restCamera } from "./Name";
+import {
+  DOOR_CALM,
+  placeDoorForm,
+  stepDoorForm,
+  useDoorForm,
+} from "./doorStretch";
 
 type Props = {
   params: SceneParams;
   displayMat: THREE.ShaderMaterial;
   pointerUvRef: React.RefObject<THREE.Vector2 | null>;
+  /** whether the pointer is stirring the fluid: over the door, at rest */
   pointerActiveRef: React.RefObject<boolean>;
+  /** whether the pointer is over the door at all, for <Sky /> */
+  hoveredRef: React.RefObject<boolean>;
 
   scrollWindow: VhWindow;
 
@@ -37,14 +47,40 @@ type Props = {
 
 const BLOOM_LAYER = 1;
 
+/**
+ * When it is drawn. At rest before everything else that is transparent, and so
+ * behind the terrain and the stars that are nearer than it. Stretched for its
+ * form it reaches into the ridges at the sides, and the stars would speckle the
+ * type, so then it goes after them all. Neither writes depth, so that is all
+ * it takes; the steps and the figure do, and stay in front.
+ */
+const ORDER = { rest: -1, open: 30 };
+
 export const DOOR_WIDTH = 800;
-const DOOR_HEIGHT = 1600;
+export const DOOR_HEIGHT = 1600;
+
+/**
+ * The door always faces the camera: square on to the screen, so it is a true
+ * rectangle there however the camera is pitched or swayed. It turns about the
+ * middle of its foot, which is what stays put on the steps.
+ *
+ * Writes the point `along` the door from its foot into `out`.
+ */
+function fromFoot(
+  out: THREE.Vector3,
+  foot: THREE.Vector3,
+  facing: THREE.Quaternion,
+  along: number,
+) {
+  return out.set(0, along, 0).applyQuaternion(facing).add(foot);
+}
 
 export default function Door({
   params,
   displayMat,
   pointerUvRef,
   pointerActiveRef,
+  hoveredRef,
   scrollWindow,
   doorProjectionRef,
   scrollContainerRef,
@@ -81,8 +117,6 @@ export default function Door({
   useEffect(() => {
     if (!doorRef.current) return;
     doorRef.current.layers.enable(BLOOM_LAYER);
-    // draw before anything that should be maskable by the door's silhouette
-    doorRef.current.renderOrder = -1;
   }, []);
 
   const lineGeo = useMemo(() => {
@@ -119,17 +153,43 @@ export default function Door({
       : { x: params.doorScaleX, y: params.doorScaleY };
   }, [up.md, params.doorScaleX, params.doorScaleY]);
 
+  const x = !up.md ? 0 : params.doorX;
+  const y = !up.md ? params.doorY - 540 : params.doorY;
+  const z = params.doorZ;
+  // half its height at rest, and the middle of its foot, which it turns about
+  const half = (DOOR_HEIGHT * scale.y) / 2;
+  const foot = useMemo(
+    () => new THREE.Vector3(x, y - half, z),
+    [x, y, z, half],
+  );
+
+  // The door's size on screen at rest, which is what its form is laid out from
+  // (./doorStretch). Seen by the resting camera, so neither the scroll nor the
+  // sway is in it; that camera is square, and its fov vertical, so both of its
+  // axes are in half screen heights.
   useEffect(() => {
-    const px = params.doorX;
-    const py = params.doorY;
-    const pz = params.doorZ;
+    const parent = doorRef.current?.parent;
+    if (!parent) return;
 
-    doorRef.current?.position.set(!up.md ? 0 : px, !up.md ? py - 540 : py, pz);
-    wire.position.set(!up.md ? 0 : px, !up.md ? py - 540 : py, pz + 3);
+    parent.updateWorldMatrix(true, false);
+    const see = (along: number) =>
+      fromFoot(new THREE.Vector3(), foot, restCamera().quaternion, along)
+        .applyMatrix4(parent.matrixWorld)
+        .project(restCamera());
 
-    doorRef.current?.scale.set(scale.x, scale.y, 1);
-    wire.scale.set(scale.x, scale.y, 1);
-  }, [params.doorX, params.doorY, params.doorZ, wire, scale.x, scale.y, up.md]);
+    const h = ((see(2 * half).y - see(0).y) * size.height) / 2;
+
+    useDoorForm.setState({
+      // it faces that camera, so it keeps its own proportions on screen
+      rest: { w: (h * DOOR_WIDTH * scale.x) / (2 * half), h },
+    });
+  }, [foot, half, scale.x, params.groupY, size.height]);
+
+  // read live, off the query itself: this only ever runs in the browser
+  const stillQuery = useMemo(
+    () => window.matchMedia("(prefers-reduced-motion: reduce)"),
+    [],
+  );
 
   const tmpQuat = useMemo(() => new THREE.Quaternion(), []);
   const tmpScale = useMemo(() => new THREE.Vector3(), []);
@@ -137,9 +197,17 @@ export default function Door({
   const rayDir = useMemo(() => new THREE.Vector3(), []);
   const hit = useMemo(() => new THREE.Vector3(), []);
 
-  useFrame(() => {
+  useEffect(() => {
+    (displayMat.uniforms.uCalmLook.value as THREE.Vector4).copy(DOOR_CALM);
+  }, [displayMat]);
+
+  useFrame((_, delta) => {
     const mesh = doorRef.current;
     if (!mesh) return;
+
+    // stretched for its form, or on its way there or back
+    const still = stillQuery.matches;
+    const form = stepDoorForm(delta, still);
 
     // scroll closes the door from top and bottom toward the middle. The quad
     // and its outline shrink, while the shader crops the UVs by the same
@@ -148,10 +216,33 @@ export default function Door({
     const openness = 1 - t;
     const visible = t < 0.999;
 
-    displayMat.uniforms.uOpen.value = openness;
-    mesh.scale.set(scale.x, scale.y * openness, 1);
+    const u = displayMat.uniforms;
+    u.uOpen.value = openness * form.tall;
+    u.uWide.value = form.picture;
+    u.uAspect.value = form.aspect;
+    u.uCalm.value = form.calm;
+    (u.uRipple.value as THREE.Vector2).set(form.rippleAt, form.ripple);
+
+    const sx = scale.x * form.wide;
+    const sy = scale.y * openness * form.tall;
+    // it closes to its middle, but is taller or shorter from its foot
+    const lift = half * openness * (form.tall - 1);
+
+    mesh.renderOrder = form.busy ? ORDER.open : ORDER.rest;
+    wire.renderOrder = form.busy ? ORDER.open + 1 : 0;
+
+    // this frame's camera: both rigs have placed it by now (<ParallaxRig />
+    // does so after the draw, for the next one)
+    mesh.quaternion.copy(camera.quaternion);
+    fromFoot(mesh.position, foot, mesh.quaternion, half + lift);
+    mesh.scale.set(sx, sy, 1);
     mesh.visible = visible;
-    wire.scale.set(scale.x, scale.y * openness, 1);
+    wire.quaternion.copy(mesh.quaternion);
+    wire.position
+      .set(0, 0, 3)
+      .applyQuaternion(mesh.quaternion)
+      .add(mesh.position);
+    wire.scale.set(sx, sy, 1);
     wire.visible = visible;
 
     // publish the live quad so <Steps /> can reflect this material.
@@ -163,6 +254,10 @@ export default function Door({
     mesh.updateWorldMatrix(true, false);
     mesh.matrixWorld.decompose(proj.position, tmpQuat, tmpScale);
 
+    // where it would be if it stood upright, for the reflections
+    proj.upright.set(x, y + lift, z);
+    mesh.parent?.localToWorld(proj.upright);
+
     proj.right.set(1, 0, 0).applyQuaternion(tmpQuat).normalize();
     proj.up.set(0, 1, 0).applyQuaternion(tmpQuat).normalize();
     proj.normal.set(0, 0, 1).applyQuaternion(tmpQuat).normalize();
@@ -171,6 +266,10 @@ export default function Door({
       DOOR_HEIGHT * Math.abs(tmpScale.y) * 0.5,
     );
     proj.strength = visible ? openness : 0;
+
+    if (form.busy) {
+      placeDoorForm(proj, camera, size.width, size.height, still);
+    }
 
     // --- pointer -> door UV, solved rather than raycast.
     //
@@ -202,18 +301,21 @@ export default function Door({
             .addScaledVector(rayDir, distance)
             .sub(proj.position);
 
-          const u = hit.dot(proj.right) / (proj.halfSize.x * 2) + 0.5;
-          const v = hit.dot(proj.up) / (proj.halfSize.y * 2) + 0.5;
+          const du = hit.dot(proj.right) / (proj.halfSize.x * 2) + 0.5;
+          const dv = hit.dot(proj.up) / (proj.halfSize.y * 2) + 0.5;
 
-          inside = u >= 0 && u <= 1 && v >= 0 && v <= 1;
-          // u/v are across the visible window; the sim wants the whole door,
+          inside = du >= 0 && du <= 1 && dv >= 0 && dv <= 1;
+          // these are across the visible window; the sim wants the whole door,
           // so undo the mask's crop to land the splat under the cursor
-          if (inside) uv.set(u, 0.5 + (v - 0.5) * openness);
+          if (inside) uv.set(du, 0.5 + (dv - 0.5) * openness);
         }
       }
     }
 
-    pointerActiveRef.current = inside;
+    hoveredRef.current = inside;
+    // Not while it is stretched: the sim is the door's shape, so a stir would
+    // be pulled into a smear, and there is type over it.
+    pointerActiveRef.current = inside && !form.busy;
   });
 
   return (

@@ -554,6 +554,58 @@ html.lenis-stopped {
 }
 
 /*
+ * The contact form in the hero's door — see <DoorForm /> in
+ * src/slices/Hero/scene/DoorForm.tsx.
+ *
+ * Its lines come up out of the door's fluid one after another (`--i`) once the
+ * frame loop says it is rising (`data-up`, in
+ * src/slices/Hero/scene/doorStretch.ts), and go under together and quickly. The
+ * blur is one for the whole sheet, in its warp's filter: a blur for each line
+ * stalled the first opening by up to 300ms at a time while the browser compiled
+ * them.
+ */
+.door-form :is(.door-item, [data-enter-field], [data-enter-send]) {
+  opacity: 0;
+  translate: 0 1.25rem;
+  transition:
+    opacity 0.25s ease-out,
+    translate 0.4s ease-in;
+}
+
+.door-form[data-up] :is(.door-item, [data-enter-field], [data-enter-send]) {
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 0.6s ease-out,
+    translate 1s cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--i, 0) * 0.08s);
+}
+
+.door-form form > :nth-child(1) {
+  --i: 1;
+}
+
+.door-form form > :nth-child(2) {
+  --i: 2;
+}
+
+.door-form form > :nth-child(3) {
+  --i: 3;
+}
+
+.door-form [data-enter-send] {
+  --i: 4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .door-form :is(.door-item, [data-enter-field], [data-enter-send]),
+  .door-form[data-up] :is(.door-item, [data-enter-field], [data-enter-send]) {
+    translate: 0 0;
+    transition: opacity 0.25s linear;
+  }
+}
+
+/*
  * Hero scroll cue — see <ScrollCue /> in src/slices/Hero/ScrollCue.tsx.
  *
  * A treadmill: the chevrons all start in the upper place and travel down at a

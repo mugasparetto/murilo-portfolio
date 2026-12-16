@@ -1,6 +1,7 @@
 "use client";
 
 import type Lenis from "lenis";
+import { closeDoorForm, useDoorForm } from "@/slices/Hero/scene/doorStretch";
 import { closeWork, useDetail } from "@/slices/Works/scene/workDetail";
 import {
   flyPageTo,
@@ -69,10 +70,17 @@ function flyToSection(lenis: Lenis, href: string) {
 /**
  * {@link flyToSection}, from wherever the page is. An open work holds the page
  * still (Lenis stopped), so it is put back first and the flight leaves once
- * ../../slices/Works/scene/WorksDetail has let the page go.
+ * ../../slices/Works/scene/WorksDetail has let the page go. The hero's door
+ * holds it too while its form is open, and lets go at once: the flight leaves
+ * as the door shuts.
  */
 export function goToSection(lenis: Lenis | undefined, href: string) {
   if (!lenis) return;
+
+  if (useDoorForm.getState().open) {
+    closeDoorForm();
+    lenis.start();
+  }
 
   if (!useDetail.getState().held) {
     flyToSection(lenis, href);

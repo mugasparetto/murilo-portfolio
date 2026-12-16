@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 
 import { GLASS } from "./scene/Headline";
+import { useDoorForm } from "./scene/doorStretch";
 import { blockInset } from "./scene/Name";
 
 /** how far the page has to move before the cue counts as heard, in px */
@@ -50,7 +51,10 @@ const glassMask: CSSProperties = {
  * The motion is in globals.css, under `scroll-cue-chevron`.
  */
 export default function ScrollCue() {
-  const [shown, setShown] = useState(false);
+  const [atTop, setShown] = useState(false);
+  // and not while the page is held under the door's form
+  const held = useDoorForm((s) => s.open);
+  const shown = atTop && !held;
 
   useEffect(() => {
     let ready = false;

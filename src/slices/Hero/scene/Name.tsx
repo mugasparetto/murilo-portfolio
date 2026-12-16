@@ -246,7 +246,7 @@ const written = new Int32Array(8);
  */
 let restCam: THREE.PerspectiveCamera | null = null;
 
-function restCamera() {
+export function restCamera() {
   if (!restCam) {
     const p = defaultParams;
     restCam = new THREE.PerspectiveCamera(p.fov, 1, 50, 100000);

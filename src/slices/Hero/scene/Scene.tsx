@@ -1,7 +1,7 @@
 "use client";
 
 import { OrbitControls, Stats } from "@react-three/drei";
-import { useThree } from "@react-three/fiber";
+import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import {
   useCallback,
@@ -23,7 +23,7 @@ import {
 import Terrain from "./Terrain";
 import Mountains from "./Mountains";
 import Steps from "./Steps";
-import Door, { DOOR_WIDTH } from "./Door";
+import Door, { DOOR_HEIGHT, DOOR_WIDTH } from "./Door";
 import Sky from "./Sky";
 import HumanDestruction from "./HumanModelDestruction";
 import { useFluidMaterials } from "@/app/components/FluidMaterial";
@@ -33,6 +33,7 @@ import { useDoorImage } from "../scene-core/doorImage";
 
 import { NameDriver } from "./Name";
 import { HeadlineDriver } from "./Headline";
+import { doorStretch } from "./doorStretch";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import CircularText from "./CircularText";
 import { FOV, HERO_POSE } from "@/app/components/poses";
@@ -58,10 +59,12 @@ const heroDepth = (() => {
 function ringX(aspect: number, p: SceneParams) {
   const depth = heroDepth(...RING_POSITION);
   const screenEdge = Math.tan((FOV * Math.PI) / 360) * depth * aspect;
-  // the door is further back, so bring its edge up to the ring's depth
+  // the door is further back, so bring its edge up to the ring's depth. It faces
+  // the camera, so all of it is as deep as its foot
+  const doorFoot = p.doorY + p.groupY - (DOOR_HEIGHT * p.doorScaleY) / 2;
   const doorEdge =
     (p.doorX + (DOOR_WIDTH * p.doorScaleX) / 2) *
-    (depth / heroDepth(p.doorX, p.doorY + p.groupY, p.doorZ));
+    (depth / heroDepth(p.doorX, doorFoot, p.doorZ));
 
   return Math.min(RING_POSITION[0], (doorEdge + screenEdge) / 2);
 }
@@ -164,6 +167,7 @@ export default function Scene() {
   // fluid sim reads a stable object and nothing allocates per pointer event
   const pointerUvRef = useRef<THREE.Vector2 | null>(new THREE.Vector2());
   const pointerActiveRef = useRef(false);
+  const doorHoveredRef = useRef(false);
 
   // <Door /> fills this in every frame, <Steps /> reflects it
   const doorProjectionRef = useRef<DoorProjection>(createDoorProjection());
@@ -211,6 +215,17 @@ export default function Scene() {
 
   const sceneRef = useRef<THREE.Object3D | null>(null);
 
+  // The ring hangs in front of the door, right where it stretches to: it
+  // shrinks out of the way, gone by the time the edge would reach it.
+  const ringRef = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const ring = ringRef.current;
+    if (!ring) return;
+    const left = 1 - THREE.MathUtils.smoothstep(doorStretch(), 0, 0.4);
+    ring.visible = left > 0.001;
+    ring.scale.setScalar(Math.max(left, 0.001));
+  });
+
   return (
     <>
       <color attach="background" args={[0x000000]} />
@@ -243,12 +258,13 @@ export default function Scene() {
             displayMat={displayMat}
             pointerUvRef={pointerUvRef}
             pointerActiveRef={pointerActiveRef}
+            hoveredRef={doorHoveredRef}
             doorProjectionRef={doorProjectionRef}
             scrollWindow={{ startVh: 75, endVh: 125 }}
           />
         </group>
 
-        <Sky doorHoveredRef={pointerActiveRef} />
+        <Sky doorHoveredRef={doorHoveredRef} />
 
         {/* the name, headline and cta are DOM overlays in <Hero />; these only
             drive them */}
@@ -257,16 +273,20 @@ export default function Scene() {
 
         {up.md && (
           <Suspense fallback={null}>
-            <CircularText
+            <group
+              ref={ringRef}
               position={[
                 ringX(size.width / size.height, p),
                 RING_POSITION[1],
                 RING_POSITION[2],
               ]}
-              fontSize={55}
-              radius={270}
-              text="AVAILABLE FOR * NEW PROJECTS * "
-            />
+            >
+              <CircularText
+                fontSize={55}
+                radius={270}
+                text="AVAILABLE FOR * NEW PROJECTS * "
+              />
+            </group>
           </Suspense>
         )}
       </group>

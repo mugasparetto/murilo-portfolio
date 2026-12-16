@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import { useLenis } from "lenis/react";
+import { useDoorForm } from "@/slices/Hero/scene/doorStretch";
 import { useDetail } from "@/slices/Works/scene/workDetail";
 import { flyPageTo } from "@/slices/Works/scene/worksScroll";
 import Rail, { type RailSource } from "./Rail";
@@ -23,6 +24,8 @@ export const DRAG_LERP = 0.2;
 export default function ScrollRail() {
   const lenis = useLenis();
   const held = useDetail((s) => s.held);
+  // held still under the hero door's form as well, with nothing in its place
+  const doorOpen = useDoorForm((s) => s.open);
 
   const source = useMemo<RailSource | null>(() => {
     if (!lenis) return null;
@@ -40,5 +43,7 @@ export default function ScrollRail() {
     };
   }, [lenis]);
 
-  return <Rail source={source} hidden={held} position="fixed z-40" />;
+  return (
+    <Rail source={source} hidden={held || doorOpen} position="fixed z-40" />
+  );
 }

@@ -15,7 +15,8 @@ import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { defaultParams } from "../scene-core/params";
 import { setPageCursor } from "@/app/helpers/cursor";
 import { backdropHides } from "@/app/helpers/backdrop";
-import { claimPress } from "@/app/helpers/press";
+import { claimPress, CLICK_SLOP } from "@/app/helpers/press";
+import { closeDoorForm } from "./doorStretch";
 
 /**
  * Whether `object` is actually drawn: itself and every ancestor visible.
@@ -219,10 +220,20 @@ const MAX_SPIN = 10;
 /** A pointer held still this long before release throws nothing. */
 const RELEASE_STALE_MS = 80;
 
-type Drag = { index: number; x: number; y: number; t: number };
+type Drag = {
+  index: number;
+  x: number;
+  y: number;
+  t: number;
+  /** where it began, for as long as it could still be a click */
+  click: { x: number; y: number } | null;
+};
 
 type Props = {
-  /** <Door />'s pointer test, for <ShootingStars /> */
+  /**
+   * <Door />'s pointer test, for <ShootingStars />, and for the solids: every
+   * one of them is behind it, and stretched for its form it covers a few.
+   */
   doorHoveredRef?: RefObject<boolean>;
 };
 
@@ -380,6 +391,14 @@ export default function Sky({ doorHoveredRef }: Props) {
 
       const dx = e.clientX - drag.x;
       const dy = e.clientY - drag.y;
+      const from = drag.click;
+      if (
+        from &&
+        Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP
+      ) {
+        drag.click = null;
+      }
+
       const now = performance.now();
       const dt = Math.max((now - drag.t) / 1000, 1 / 240);
       drag.x = e.clientX;
@@ -402,10 +421,13 @@ export default function Sky({ doorHoveredRef }: Props) {
       spinVel[drag.index].lerp(axis.multiplyScalar(angle / dt), 0.5);
     };
 
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
       const drag = dragRef.current;
       if (!drag) return;
       dragRef.current = null;
+
+      // a click rather than a turn is a click beside the door's form
+      if (drag.click && e.type === "pointerup") closeDoorForm();
 
       const vel = spinVel[drag.index];
       if (performance.now() - drag.t > RELEASE_STALE_MS) vel.set(0, 0, 0);
@@ -437,7 +459,9 @@ export default function Sky({ doorHoveredRef }: Props) {
 
   /** Whether a pointer hit on solid `i` is one the solid should answer. */
   const reachable = (i: number, e: ThreeEvent<PointerEvent>) =>
-    isShown(groupRefs.current[i]) && !backdropHides(e.ray, e.distance);
+    isShown(groupRefs.current[i]) &&
+    !doorHoveredRef?.current &&
+    !backdropHides(e.ray, e.distance);
 
   // Only the solid that took the hover gives the cursor back. A hidden one
   // never took it, and resetting from there would stomp whatever the section
@@ -473,6 +497,10 @@ export default function Sky({ doorHoveredRef }: Props) {
       x: e.nativeEvent.clientX,
       y: e.nativeEvent.clientY,
       t: performance.now(),
+      click:
+        e.nativeEvent.isPrimary && e.nativeEvent.button === 0
+          ? { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY }
+          : null,
     };
     setPageCursor("grabbing");
   };
@@ -501,7 +529,11 @@ export default function Sky({ doorHoveredRef }: Props) {
       if (group) {
         hoverCaster.setFromCamera(state.pointer, state.camera);
         const hit = hoverCaster.intersectObject(group, true)[0];
-        if (!hit || backdropHides(hoverCaster.ray, hit.distance)) {
+        if (
+          !hit ||
+          doorHoveredRef?.current ||
+          backdropHides(hoverCaster.ray, hit.distance)
+        ) {
           release(hovered);
         }
       }

@@ -176,10 +176,20 @@ export function useFluidMaterials({
         uSoftness: { value: config.softness },
         /** 0..1 — how much of the door's height is showing; see <Door /> */
         uOpen: { value: 1 },
+        // the door held open for its form: see Hero/scene/doorStretch.ts. At rest
+        // these leave the picture exactly as it is.
+        uWide: { value: 1 },
+        uAspect: { value: simWidth / simHeight },
+        uCalm: { value: 0 },
+        uCalmLook: { value: new THREE.Vector4() },
+        uRipple: { value: new THREE.Vector2() },
       },
       vertexShader: displayVertexShader,
       fragmentShader: displayShader,
-      transparent: false,
+      // Opaque, but drawn with the transparent objects: that is where <Door />
+      // can move it after the terrain and the stars, by its renderOrder alone,
+      // when it opens for its form.
+      transparent: true,
       depthWrite: true,
       depthTest: true,
     });

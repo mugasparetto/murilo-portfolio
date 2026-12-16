@@ -1,6 +1,7 @@
 import * as THREE from "three";
 
 import {
+  calmChunk,
   doorPatternChunk,
   hexToLinearVec3,
 } from "@/app/components/fluidShader";
@@ -402,6 +403,7 @@ const FLUID_FRAG = /* glsl */ `
   #endif
   varying vec2 vUv;
   ${doorPatternChunk}
+  ${calmChunk}
 
   void main() {
     vec2 uv = (vUv - 0.5) * vec2(uAspect, 1.0);
@@ -419,9 +421,11 @@ const FLUID_FRAG = /* glsl */ `
         smoothstep(uCalm.xy - s, uCalm.xy + s, vUv) *
         (1.0 - smoothstep(uCalm.zw - s, uCalm.zw + s, vUv));
       float calm = inside.x * inside.y * uCalmAmt;
-      float grey = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(col, vec3(grey), calm * ${glslFloat(CALM.grey)});
-      col = mix(col, vec3(${glslFloat(CALM.level)}), calm * ${glslFloat(CALM.light)});
+      col = calmed(
+        col,
+        calm * ${glslFloat(CALM.grey)},
+        vec2(calm * ${glslFloat(CALM.light)}, ${glslFloat(CALM.level)})
+      );
     }
 
     float a = uFade * mix(1.0, 1.0 - smoothstep(0.40, 0.50, length(uv)), uRim);

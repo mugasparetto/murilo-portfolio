@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { readContactFields, validateContact } from "@/slices/Contact/validate";
 
 /**
- * Where the contact form (src/slices/Contact/scene/ContactContent.tsx) posts
+ * Where the contact form (src/slices/Contact/scene/ContactForm.tsx) posts
  * its three fields, as JSON.
  *
  * It checks them again, since a post can come from anywhere, and answers:
