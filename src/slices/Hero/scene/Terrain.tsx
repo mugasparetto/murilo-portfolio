@@ -267,9 +267,9 @@ export default function Terrain({
     const door = doorProjectionRef.current;
 
     if (door) {
-      (u.uDoorPos.value as THREE.Vector3).copy(door.position);
-      (u.uDoorRight.value as THREE.Vector3).copy(door.right);
-      (u.uDoorUp.value as THREE.Vector3).copy(door.up);
+      // upright, whichever way the door is turned: uDoorRight and uDoorUp stay
+      // the world's own axes
+      (u.uDoorPos.value as THREE.Vector3).copy(door.upright);
       (u.uDoorHalfSize.value as THREE.Vector2).copy(door.halfSize);
       u.uDoorStrength.value = door.strength;
     }

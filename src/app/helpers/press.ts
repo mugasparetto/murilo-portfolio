@@ -2,6 +2,9 @@
 export const INTERACTIVE =
   "a, button, input, select, textarea, label, [role='button']";
 
+/** how far a press may move and still be a click, in CSS px */
+export const CLICK_SLOP = 8;
+
 const claimed = new WeakSet<Event>();
 
 /**

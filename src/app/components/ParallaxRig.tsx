@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 
+import { doorSteady } from "@/slices/Hero/scene/doorStretch";
 import { swayOn } from "./diagFlags";
 
 export type CameraPose = {
@@ -103,8 +104,10 @@ export default function CameraParallaxRig({
     camRight.copy(camForward).cross(worldUp).normalize();
     camUp.copy(camRight).cross(camForward).normalize();
 
-    // how much sway the pose being held this frame asked for
-    const scale = intensityRef?.current ?? 1;
+    // how much sway the pose being held this frame asked for, less what it
+    // gives up while the hero's door is open on its form: the form moves with
+    // the door, and a field shouldn't drift from the pointer aimed at it
+    const scale = (intensityRef?.current ?? 1) * doorSteady();
 
     desired.current
       .copy(camRight)

@@ -15,6 +15,7 @@ import Lenis from "lenis";
 import { useLenis } from "lenis/react";
 import { PrismicRichText } from "@prismicio/react";
 
+import { SCROLL_KEYS, TYPING } from "@/app/helpers/scrollKeys";
 import { blockInset } from "@/slices/Hero/scene/Name";
 
 import {
@@ -105,17 +106,6 @@ import { releaseEdge, setEdgeCanvas } from "./mediaEdge";
 /** the HUD's type: small tracked caps */
 const TYPE =
   "text-[0.625rem] lg:text-[0.85rem] leading-none tracking-[0.2em] uppercase md:text-xs";
-
-/** keys that would scroll the page, held still while a work is open */
-const SCROLL_KEYS = new Set([
-  " ",
-  "PageUp",
-  "PageDown",
-  "Home",
-  "End",
-  "ArrowUp",
-  "ArrowDown",
-]);
 
 /**
  * What counts as the work itself, for a click outside it to close it: the
@@ -768,7 +758,7 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
 
       // Lenis has stopped the wheel and the finger, but not the keys
       const t = e.target instanceof Element ? e.target : null;
-      const typing = t?.closest("input, textarea, select, [contenteditable]");
+      const typing = t?.closest(TYPING);
       const inPanel = t?.closest(".detail-panel");
       if (SCROLL_KEYS.has(e.key) && !typing && !inPanel) e.preventDefault();
     };

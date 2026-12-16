@@ -7,6 +7,7 @@ import { KeyTextField } from "@prismicio/client";
 import { clipToBackdrop, createBackdropClip } from "@/app/helpers/backdrop";
 import { useSectionOnScreenRef } from "@/app/helpers/sectionVisibility";
 import { blockInset, nameBand, type BandRect } from "./Name";
+import { openDoorForm, useDoorForm } from "./doorStretch";
 import GlowButton from "@/app/components/GlowButton";
 import { Fly, Roll } from "@/slices/Works/scene/WorksPosters";
 
@@ -138,6 +139,13 @@ export default function HeadlineOverlay({
   const glass = useRef<HTMLDivElement | null>(null);
   const text = useRef<HTMLDivElement | null>(null);
 
+  // The door stretches right across this when it opens for its form, and it is
+  // drawn over the door: so it goes first, and is back once the door has let
+  // the space go. On the band and the glass themselves, which are siblings so
+  // that the glass keeps its blur.
+  const away = useDoorForm((s) => s.open);
+  const fade = `transition-opacity ease-out motion-reduce:transition-none ${away ? "opacity-0 duration-200" : "delay-450 duration-400"}`;
+
   // the block's height is whatever the type wraps to, so let the browser report
   // it: the observer covers the breakpoint steps and the font swap alike, and
   // the driver never has to touch the layout.
@@ -187,7 +195,7 @@ export default function HeadlineOverlay({
         data-overlay-band=""
         // The reach is short on a portrait screen, where the door stands right
         // beside the text and a longer one would wash out its corner.
-        className={`pointer-events-none fixed top-0 left-0 z-1 max-w-full [--reach:80px] portrait:[--reach:16px] ${GLASS}`}
+        className={`pointer-events-none fixed top-0 left-0 z-1 max-w-full [--reach:80px] portrait:[--reach:16px] ${GLASS} ${fade}`}
         style={{
           ...glassShape,
           willChange: "transform",
@@ -201,6 +209,7 @@ export default function HeadlineOverlay({
         // <Diagnostics />'s key 3 hides every band by this attribute — see the
         // toggle table there. Nothing but the harness reads it.
         data-overlay-band=""
+        inert={away}
         // the sizes step at the breakpoints and nothing here reads the viewport,
         // so they're media queries rather than a measured table: no re-render on
         // resize, and the server renders what the client hydrates. The gap under
@@ -212,7 +221,7 @@ export default function HeadlineOverlay({
         // still move together. Past the name's 1920px cap (TITLE_MAX) the inset
         // follows the capped svg instead; the percentage is of the viewport,
         // which is this fixed band's containing block.
-        className="pointer-events-none fixed top-0 left-0 z-1 w-full px-(--block-inset) pt-4 md:px-[max(var(--block-inset-md),calc((100%-1920px)/2))] md:pt-7 lg:pt-9 xl:pt-10 2xl:pt-11"
+        className={`pointer-events-none fixed top-0 left-0 z-1 w-full px-(--block-inset) pt-4 md:px-[max(var(--block-inset-md),calc((100%-1920px)/2))] md:pt-7 lg:pt-9 xl:pt-10 2xl:pt-11 ${fade}`}
         style={{
           ...blockInset,
           contain: "layout style",
@@ -256,8 +265,9 @@ export default function HeadlineOverlay({
             {/* top to bottom, the way the arrow points */}
             <Fly dir={[0, 1]} icon={ArrowDown} size="size-[1.1em]" />
           </GlowButton>
+          {/* the door stretches, and the form comes up in it: ./doorStretch */}
           <GlowButton
-            onClick={() => {}}
+            onClick={(e) => openDoorForm(e.currentTarget)}
             className={CTA}
             tint="#fff"
             textColor="#000"

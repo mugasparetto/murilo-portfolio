@@ -12,6 +12,13 @@ import * as THREE from "three";
 export type DoorProjection = {
   /** world position of the door center */
   position: THREE.Vector3;
+  /**
+   * The center it would have standing upright on its foot rather than turned to
+   * the camera. The reflections are laid out from this one, straight down the
+   * world's y: mirrored along the door's own tilt, they would slide over the
+   * steps with every move of the camera.
+   */
+  upright: THREE.Vector3;
   /** unit axes of the door plane, world space */
   right: THREE.Vector3;
   up: THREE.Vector3;
@@ -25,6 +32,7 @@ export type DoorProjection = {
 export function createDoorProjection(): DoorProjection {
   return {
     position: new THREE.Vector3(),
+    upright: new THREE.Vector3(),
     right: new THREE.Vector3(1, 0, 0),
     up: new THREE.Vector3(0, 1, 0),
     normal: new THREE.Vector3(0, 0, 1),

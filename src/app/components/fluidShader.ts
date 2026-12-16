@@ -18,11 +18,15 @@ void main() {
 // The door's own vertex shader. The mesh gets squeezed to uOpen of its height
 // as the page scrolls; pulling the UVs in by the same amount keeps the picture
 // where it was, so the edges crop it like a mask instead of squashing it.
+// uWide is the same across: how many door widths of picture the quad shows.
+// Left behind the quad's own width, the picture is pulled out of shape with it
+// (see Hero/scene/doorStretch.ts).
 export const displayVertexShader = `
 uniform float uOpen;
+uniform float uWide;
 varying vec2 vUv;
 void main() {
-  vUv = vec2(uv.x, 0.5 + (uv.y - 0.5) * uOpen);
+  vUv = 0.5 + (uv - 0.5) * vec2(uWide, uOpen);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
@@ -170,13 +174,41 @@ vec3 doorPattern(vec2 uv, float time) {
 }
 `;
 
+/**
+ * The calm behind copy laid on the door's fluid: part of the way to its own
+ * grey, and part of the way to a light. Shared by the Works wash (its CALM) and
+ * the door, which each bring their own amounts.
+ */
+export const calmChunk = `
+vec3 calmed(vec3 col, float grey, vec2 light) {
+  col = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), grey);
+  return mix(col, vec3(light.y), light.x);
+}
+`;
+
+/**
+ * What the open door does on top of its pattern (see Hero/scene/doorStretch.ts).
+ * All of it is off at `uCalm` and `uRipple.y` 0, which is the door at rest,
+ * and whatever else runs this shader without setting them.
+ */
 export const displayShader = `
 uniform float iTime;
 uniform vec2 iResolution;
 uniform sampler2D iFluid;
 uniform float uDistortionAmount;
+uniform float uOpen;
+uniform float uWide;
+// the quad's width over its height, as it is now
+uniform float uAspect;
+// how far in the calm is, 0..1; its way to grey, to the light, the light's
+// level, and how far in from the edges it is whole, in door heights
+uniform float uCalm;
+uniform vec4 uCalmLook;
+// a ring going out from the middle: how far out, in door heights, how hard
+uniform vec2 uRipple;
 varying vec2 vUv;
 ${doorPatternChunk}
+${calmChunk}
 
 void main() {
   vec2 fragCoord = vUv * iResolution;
@@ -189,6 +221,24 @@ void main() {
 
   uv += fluidVel * (0.5 * uDistortionAmount);
 
-  gl_FragColor = vec4(doorPattern(uv, iTime), 1.0);
+  // where on the quad this is, from its middle, in door heights
+  vec2 q = (vUv - 0.5) / max(vec2(uWide, uOpen), 0.001) * vec2(uAspect, 1.0);
+
+  if (uRipple.y > 0.0) {
+    float d = length(q);
+    float w = (d - uRipple.x) * 5.0;
+    uv += (q / max(d, 0.001)) * (sin(w * 2.5) * exp(-w * w) * uRipple.y);
+  }
+
+  vec3 col = doorPattern(uv, iTime);
+
+  if (uCalm > 0.0) {
+    vec2 edge = 0.5 * vec2(uAspect, 1.0) - abs(q);
+    vec2 inside = smoothstep(0.0, uCalmLook.w, edge);
+    float calm = uCalm * inside.x * inside.y;
+    col = calmed(col, calm * uCalmLook.x, vec2(calm * uCalmLook.y, uCalmLook.z));
+  }
+
+  gl_FragColor = vec4(col, 1.0);
 }
 `;
