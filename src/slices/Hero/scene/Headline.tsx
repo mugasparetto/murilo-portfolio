@@ -8,6 +8,7 @@ import { clipToBackdrop, createBackdropClip } from "@/app/helpers/backdrop";
 import { useSectionOnScreenRef } from "@/app/helpers/sectionVisibility";
 import { blockInset, nameBand, type BandRect } from "./Name";
 import GlowButton from "@/app/components/GlowButton";
+import { Fly, Roll } from "@/slices/Works/scene/WorksPosters";
 
 /**
  * The headline is the paragraph under the name — read the two as one block:
@@ -33,15 +34,18 @@ import GlowButton from "@/app/components/GlowButton";
  * coordinates honest.
  */
 
+/**
+ * Square-ended and mitred like the Works buttons' icons, its view box cropped
+ * close to the ink for the same reason theirs are.
+ */
 function SendIcon({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox="-1 0 25 25"
       fill="none"
       stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      strokeWidth={1.75}
+      strokeLinecap="square"
       className={className}
     >
       <path d="M22 2L11 13" />
@@ -49,6 +53,30 @@ function SendIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** the contact section's <ArrowUp />, the other way up */
+function ArrowDown({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="3 3 18 18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.25}
+      strokeLinecap="square"
+      className={className}
+    >
+      <path d="M12 5V18" />
+      <path d="M7 13L12 18L17 13" />
+    </svg>
+  );
+}
+
+/**
+ * The Works buttons' caps and rolls (WorksPosters' BUTTON), with more room
+ * round them, in <GlowButton />'s own shape and lit edge.
+ */
+const CTA =
+  "fly-button group/button pointer-events-auto gap-4 px-5 py-3.5 text-xs tracking-[0.15em] whitespace-nowrap uppercase md:gap-6 md:px-6 md:py-4 md:text-sm md:tracking-[0.2em]";
 
 type Props = {
   tagline: KeyTextField;
@@ -173,9 +201,6 @@ export default function HeadlineOverlay({
         // <Diagnostics />'s key 3 hides every band by this attribute — see the
         // toggle table there. Nothing but the harness reads it.
         data-overlay-band=""
-        // the driver clears this once it has placed the band (and sets it again
-        // whenever it hides it) — until then the CTA's border orbit sits still
-        data-parked=""
         // the sizes step at the breakpoints and nothing here reads the viewport,
         // so they're media queries rather than a measured table: no re-render on
         // resize, and the server renders what the client hydrates. The gap under
@@ -218,41 +243,31 @@ export default function HeadlineOverlay({
           )}
         </div>
 
-        <GlowButton
-          // `size` only picks a set of classes, so the md step is a media query
-          // like everything else here rather than a second read of the viewport —
-          // these three are `lg`'s half of SIZES in <GlowButton />.
-          size="sm"
-          onClick={() => {}}
-          // cta-button is what the icon swap hangs its hover off — see globals.css
-          className="cta-button group pointer-events-auto mt-5 md:mt-10 md:px-7 md:py-3 md:text-base"
-          tint="#000"
-          textColor="#fff"
-          radius={40}
-        >
-          <span className="inline-flex items-center gap-4">
-            {/* the nav links' roll (see <SiteNav />): the first copy slides out the
-              bottom while the second drops in from the top */}
-            <span className="relative inline-block overflow-hidden">
-              <span className="block transition-transform duration-300 ease-out group-hover:translate-y-full group-focus-visible:translate-y-full">
-                Get in touch
-              </span>
-              <span
-                aria-hidden
-                className="absolute inset-0 block -translate-y-full transition-transform duration-300 ease-out group-hover:translate-y-0 group-focus-visible:translate-y-0"
-              >
-                Get in touch
-              </span>
-            </span>
-            <span
-              aria-hidden="true"
-              className="grid size-6 md:size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-white text-black *:col-start-1 *:row-start-1"
-            >
-              <SendIcon className="cta-icon-lead size-3 md:size-4" />
-              <SendIcon className="cta-icon-copy size-3 md:size-4" />
-            </span>
-          </span>
-        </GlowButton>
+        {/* one width for both: stacked below md, side by side from there */}
+        <div className="mt-5 grid w-fit auto-cols-fr auto-rows-fr gap-3 md:mt-10 md:grid-flow-col md:gap-6">
+          <GlowButton
+            onClick={() => {}}
+            className={CTA}
+            tint="#000"
+            textColor="#fff"
+            cut={12}
+          >
+            <Roll>View works</Roll>
+            {/* top to bottom, the way the arrow points */}
+            <Fly dir={[0, 1]} icon={ArrowDown} size="size-[1.1em]" />
+          </GlowButton>
+          <GlowButton
+            onClick={() => {}}
+            className={CTA}
+            tint="#fff"
+            textColor="#000"
+            cut={12}
+          >
+            <Roll>Get in touch</Roll>
+            {/* up and to the right, the way the plane points */}
+            <Fly dir={[1, -1]} icon={SendIcon} size="size-[1.25em]" />
+          </GlowButton>
+        </div>
       </div>
     </>
   );
@@ -295,8 +310,6 @@ export function HeadlineDriver() {
     if (hidden !== lastHidden.current) {
       band.style.visibility = hidden ? "hidden" : "visible";
       glass.style.visibility = band.style.visibility;
-      // pauses the CTA's border orbit — see `.glow-button-blob` in globals.css
-      band.toggleAttribute("data-parked", hidden);
       lastHidden.current = hidden;
     }
     if (hidden) return;
