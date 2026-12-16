@@ -70,6 +70,7 @@ type Look = {
   thickness: number;
   opacity: number;
   transparent: boolean;
+  recede: number;
 };
 
 function createOutlineMaterial({
@@ -77,12 +78,15 @@ function createOutlineMaterial({
   thickness,
   opacity,
   transparent,
+  recede,
 }: Look) {
   return new THREE.ShaderMaterial({
     vertexShader,
     fragmentShader,
     side: THREE.BackSide,
     transparent,
+    polygonOffset: recede !== 0,
+    polygonOffsetUnits: recede,
     uniforms: {
       color: { value: new THREE.Color(color) },
       opacity: { value: opacity },
@@ -103,7 +107,7 @@ function createOutlineMaterial({
 const materials = new Map<string, THREE.ShaderMaterial>();
 
 function getOutlineMaterial(look: Look) {
-  const key = `${new THREE.Color(look.color).getHexString()}|${look.thickness}|${look.opacity}|${look.transparent}`;
+  const key = `${new THREE.Color(look.color).getHexString()}|${look.thickness}|${look.opacity}|${look.transparent}|${look.recede}`;
 
   let material = materials.get(key);
 
@@ -128,6 +132,14 @@ type Props = {
    * 20, which tests no depth and covers the screen) has to be in that pass.
    */
   overlay?: boolean;
+  /**
+   * Pushes the hull back in depth, in `polygonOffset` units, so a shallow fold
+   * in the mesh hides the piece of hull that would otherwise poke out under it
+   * as a stray line across the body. The same units reach further the further
+   * away the mesh is, and too many sink the rim into whatever the mesh stands
+   * on, so keep it as small as does the job.
+   */
+  recede?: number;
   /**
    * A 0..1 the owner writes every frame, multiplied into `opacity` as the rim
    * is drawn: for a rim that fades in and out with its mesh. Such a rim gets a
@@ -156,6 +168,7 @@ export default function HullOutline({
   opacity = 1,
   renderOrder = 10,
   overlay = false,
+  recede = 0,
   fade,
   cut,
 }: Props) {
@@ -174,9 +187,10 @@ export default function HullOutline({
       thickness,
       opacity,
       transparent: overlay || faded || opacity < 1,
+      recede,
     };
     return faded ? createOutlineMaterial(look) : getOutlineMaterial(look);
-  }, [color, thickness, opacity, overlay, faded]);
+  }, [color, thickness, opacity, overlay, recede, faded]);
 
   // only a faded rim's material is this instance's to dispose
   useEffect(() => {
