@@ -135,6 +135,12 @@ export const terrainFragment = /* glsl */ `
   uniform float uMaskPower;
   uniform float uUseHardClip;
 
+  // how the lines dim with distance from the camera
+  uniform float uLineFadeNear;
+  uniform float uLineFadeFar;
+  uniform float uLineFadePower;
+  uniform float uLineFadeMin;
+
   // ✅ new: grid density (cells per 1.0 UV)
   uniform float uGrid;
 
@@ -152,8 +158,21 @@ ${gridFunctions}
 
     float grid = gridFactor(vGridUv, vec2(uGrid), uLineWidth);
 
+    // ---- LINE FADE ----
+    // Brightest by the camera, sinking toward the horizon. It's the lines' color
+    // that fades, not the surface's alpha: the ground has to stay opaque, or the
+    // stars and the mountains would come through it as it dims.
+    float away = clamp(
+      (distance(cameraPosition, vWorldPos) - uLineFadeNear) /
+        max(uLineFadeFar - uLineFadeNear, 1.0),
+      0.0,
+      1.0
+    );
+    float near = mix(uLineFadeMin, 1.0, pow(1.0 - away, uLineFadePower));
+    vec3 lineColor = mix(uFillColor, uLineColor, near);
+
     // On lines => grid~0 => lineColor. Inside => grid~1 => fillColor.
-    vec3 color = mix(uLineColor, uFillColor, grid);
+    vec3 color = mix(lineColor, uFillColor, grid);
 
     // ---- DOOR LIGHT POOL ----
     // Soft blob in world XZ, so it stays put while the terrain tiles scroll
