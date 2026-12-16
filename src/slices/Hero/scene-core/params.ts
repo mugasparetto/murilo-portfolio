@@ -180,7 +180,7 @@ export const defaultParams: SceneParams = {
   mountainPosY: -470,
   mountainPosZ: -15000,
   mountainOpacity: 1,
-  mountainColor: "#9e9e9d",
+  mountainColor: "#4e4e4e",
   mountainFillColor: "#000000",
   mountainAdditive: 0,
   mountainFadeHeight: 0,
