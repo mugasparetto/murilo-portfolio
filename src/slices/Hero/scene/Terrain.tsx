@@ -129,7 +129,7 @@ export default function Terrain({
         uEdgePad: { value: params.edgePad },
 
         uLineWidth: { value: params.lineWidth },
-        uLineColor: { value: new THREE.Color(0xe8e8e0) },
+        uLineColor: { value: new THREE.Color(0x9a9a9a) },
         uFillColor: { value: new THREE.Color(0x000000) },
 
         uMaskNearZ: { value: params.maskNearZ },
