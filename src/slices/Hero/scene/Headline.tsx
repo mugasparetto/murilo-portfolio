@@ -56,6 +56,14 @@ type Props = {
 };
 
 /**
+ * What the glass is made of, shared with the patch behind <ScrollCue />.
+ *
+ * No blur below md, just a heavier tint: a blur over the canvas is redone every
+ * frame, and on a phone the scroll waits on the frame.
+ */
+export const GLASS = "bg-black/40 md:bg-black/25 backdrop-blur-[3px]";
+
+/**
  * Where the glass shows: whole behind the text and gone by its box's edges, so
  * it never reads as a panel. The top fade fits in the gap under the name. The
  * sides follow the text, whose left and right the observer below publishes as
@@ -149,12 +157,9 @@ export default function HeadlineOverlay({
         ref={glass}
         aria-hidden
         data-overlay-band=""
-        // No blur below md, just a heavier tint: a blur over the canvas is
-        // redone every frame, and on a phone the scroll waits on the frame.
-        //
         // The reach is short on a portrait screen, where the door stands right
         // beside the text and a longer one would wash out its corner.
-        className="pointer-events-none fixed top-0 left-0 z-1 max-w-full [--reach:80px] portrait:[--reach:16px] bg-black/60 md:bg-black/30 md:backdrop-blur-[10px]"
+        className={`pointer-events-none fixed top-0 left-0 z-1 max-w-full [--reach:80px] portrait:[--reach:16px] ${GLASS}`}
         style={{
           ...glassShape,
           willChange: "transform",

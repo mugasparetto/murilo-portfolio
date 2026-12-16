@@ -598,31 +598,46 @@ html.lenis-stopped {
 /*
  * Hero scroll cue — see <ScrollCue /> in src/slices/Hero/ScrollCue.tsx.
  *
- * A segment as tall as its track falls from fully above it to fully below,
- * then waits out the rest of the cycle off-track, so it reads as a slow drip
- * rather than a loop. The fade-in gradient on the segment gives it a tail, and
- * the ease keeps the fall unhurried at both ends.
+ * A treadmill: the chevrons all start in the upper place and travel down at a
+ * steady pace, each a third of the loop behind the last (`--i`). One leaves
+ * below as the next comes in above, and the first is all but gone before the
+ * second shows, so it never reads as three. `--step` is the distance from one
+ * chevron to the next, set on the stack.
  *
- * Reduced motion parks it as a still hint of the same shape: the lower half of
- * the track lit.
+ * Reduced motion parks two of them in their places and drops the third.
  */
-@keyframes scroll-cue-drop {
+@keyframes scroll-cue-chevron {
   0% {
-    translate: 0 -100%;
+    opacity: 0;
+    translate: 0 calc(var(--step) * -1);
   }
-  65%,
+  13.333% {
+    opacity: 0;
+  }
+  33.333%,
+  66.667% {
+    opacity: 0.65;
+  }
+  86.667% {
+    opacity: 0;
+  }
   100% {
-    translate: 0 100%;
+    opacity: 0;
+    translate: 0 calc(var(--step) * 2);
   }
 }
 
-.scroll-cue-drop {
-  animation: scroll-cue-drop 2.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+.scroll-cue-chevron {
+  animation: scroll-cue-chevron 4s linear calc(var(--i) * -1.333s) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .scroll-cue-drop {
+  .scroll-cue-chevron {
     animation: none;
-    translate: 0 50%;
+    translate: 0 calc(var(--i) * var(--step));
+  }
+
+  .scroll-cue-chevron:last-child {
+    display: none;
   }
 }

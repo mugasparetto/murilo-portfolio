@@ -35,8 +35,8 @@ export type RailSource = {
 };
 
 /**
- * A scrollbar, in the site's own hand: the scroll cue's hairline track with a
- * bright segment on it, standing at the right edge.
+ * A scrollbar, in the site's own hand: a hairline track with a bright segment
+ * on it, standing at the right edge.
  *
  * Shown only on a fine pointer that can hover (globals.css, `.scroll-rail`),
  * which is also the only place the native bar is hidden for it.
@@ -185,7 +185,7 @@ export default function Rail({
           onPointerDown={onPointerDown}
           className="relative h-(--rail-h) w-6 cursor-pointer touch-none"
         >
-          {/* the hairline, haloed off the terrain's grid like the scroll cue */}
+          {/* the hairline, haloed off the terrain's grid */}
           <div className="absolute inset-y-0 left-1/2 -ml-px w-0.5 bg-white/30 shadow-[0_0_6px_2px_#000] rounded-2xl" />
 
           {/* the thumb: placed by the scroll (globals.css,
