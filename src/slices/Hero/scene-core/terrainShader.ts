@@ -3,6 +3,7 @@ import {
   doorReflectUniforms,
 } from "./reflectionShader";
 import { gridFunctions } from "./gridShader";
+import { gridSpotChunk } from "@/app/helpers/gridSpotlight";
 import { terrainCutChunk, terrainField } from "./terrainField";
 
 export const terrainVertex = /* glsl */ `
@@ -149,14 +150,25 @@ export const terrainFragment = /* glsl */ `
   uniform vec2 uPoolSize;     // world half extents
   uniform float uPoolStrength;
 
+  // --- the hover spotlight (see app/helpers/gridSpotlight) ---
+  uniform vec4 uSpotHit;   // world point under the cursor, w its share of light
+  uniform float uSpotGain;
+  uniform float uSpotWiden;
+  uniform float uSpotWash;
+
 ${doorReflectUniforms}
 ${doorReflectFunctions}
 ${gridFunctions}
+${gridSpotChunk}
 
   void main() {
     if (vWorldZ > uClipZ) discard;
 
-    float grid = gridFactor(vGridUv, vec2(uGrid), uLineWidth);
+    // ---- HOVER SPOTLIGHT: where it lands ----
+    // Everything within the radius of the point under the cursor, which
+    // <Terrain /> finds on the CPU (see scene-core/groundSpot): a pool lying
+    // on the floor, a patch following a hill, nothing behind either.
+    float spot = gridSpotFalloff(distance(vWorldPos, uSpotHit.xyz)) * uSpotHit.w;
 
     // ---- LINE FADE ----
     // Brightest by the camera, sinking toward the horizon. It's the lines' color
@@ -171,8 +183,23 @@ ${gridFunctions}
     float near = mix(uLineFadeMin, 1.0, pow(1.0 - away, uLineFadePower));
     vec3 lineColor = mix(uFillColor, uLineColor, near);
 
-    // On lines => grid~0 => lineColor. Inside => grid~1 => fillColor.
-    vec3 color = mix(lineColor, uFillColor, grid);
+    // ---- HOVER SPOTLIGHT ----
+    // The lines under the cursor go past white, for the bloom, and a little
+    // wider. Both through the line fade: toward the horizon the cells shrink
+    // below a pixel and the lines merge into a solid, which lit at full would
+    // be a bright smear rather than a lit grid.
+    float lit = spot * near;
+    float grid = gridFactor(
+      vGridUv,
+      vec2(uGrid),
+      uLineWidth * (1.0 + uSpotWiden * lit)
+    );
+    vec3 hot = mix(uFillColor, uSpotColor * uSpotGain, near);
+    lineColor = mix(lineColor, hot, spot);
+    vec3 cellColor = uFillColor + uSpotColor * (uSpotWash * lit);
+
+    // On lines => grid~0 => lineColor. Inside => grid~1 => cellColor.
+    vec3 color = mix(lineColor, cellColor, grid);
 
     // ---- DOOR LIGHT POOL ----
     // Soft blob in world XZ, so it stays put while the terrain tiles scroll

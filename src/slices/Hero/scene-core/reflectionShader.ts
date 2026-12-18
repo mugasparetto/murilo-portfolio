@@ -1,4 +1,5 @@
 import { gridColumnCoord, gridFunctions } from "./gridShader";
+import { gridSpotChunk } from "@/app/helpers/gridSpotlight";
 
 /**
  * Reflection of the door onto other surfaces.
@@ -172,6 +173,12 @@ uniform float uGridLineWidth;
 uniform vec3 uGridLineColor;
 uniform vec3 uFillColor;
 
+// --- the terrain's hover spotlight, so it carries on up the steps ---
+uniform vec4 uSpotHit;
+uniform float uSpotGain;
+uniform float uSpotWiden;
+uniform float uSpotWash;
+
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying vec3 vLocalNormal;
@@ -179,6 +186,7 @@ varying vec3 vLocalNormal;
 ${doorReflectFunctions}
 ${gridColumnCoord}
 ${gridFunctions}
+${gridSpotChunk}
 
 void main() {
   // ---- OPTIONAL CLIP PLANE ----
@@ -193,15 +201,36 @@ void main() {
   // -- built from gridColumn(), not from the step's own width, which is what
   // makes them continue the ground's lattice instead of merely resembling it.
   float grid = 1.0;   // 1 => no line
+  // The ground's pool, carried on up the steps (see scene-core/groundSpot).
+  // On its own it catches one riser: they are a few dozen units tall and
+  // hundreds apart in depth. So near the point under the cursor, each face is
+  // also lit where the cursor's ray crosses its own plane, which stacks the
+  // light up the risers the way it reads on screen — and only near it, so a
+  // pool out on the ground leaves the staircase alone.
+  float fromHit = distance(vWorldPos, uSpotHit.xyz);
+  float pool = gridSpotFalloff(fromHit);
+  float face = gridSpot(
+    (viewMatrix * vec4(vWorldPos, 1.0)).xyz,
+    mat3(viewMatrix) * vWorldNormal
+  ) * (1.0 - smoothstep(4.0 * uSpotRadius, 6.0 * uSpotRadius, fromHit));
+  float spot = max(pool, face) * uSpotHit.w;
 
   // The outer sides lie in a plane of constant x, so a column either misses
   // them or floods the whole face. Skip them; their outline carries the edge.
   if (abs(vLocalNormal.x) < 0.5) {
-    grid = gridLineFactor(gridColumn(vWorldPos.x), uGridLineWidth);
+    grid = gridLineFactor(
+      gridColumn(vWorldPos.x),
+      uGridLineWidth * (1.0 + uSpotWiden * spot)
+    );
   }
 
-  // On lines => grid~0 => lineColor. Inside => grid~1 => fillColor.
-  vec3 base = mix(uGridLineColor, uFillColor, grid);
+  // the hover spotlight, as the ground draws it (no line fade: the steps are
+  // all near)
+  vec3 lineColor = mix(uGridLineColor, uSpotColor * uSpotGain, spot);
+  vec3 cellColor = uFillColor + uSpotColor * (uSpotWash * spot);
+
+  // On lines => grid~0 => lineColor. Inside => grid~1 => cellColor.
+  vec3 base = mix(lineColor, cellColor, grid);
   vec3 outCol = base + doorReflection(vWorldPos, normalize(vWorldNormal));
 
   gl_FragColor = vec4(outCol, 1.0);

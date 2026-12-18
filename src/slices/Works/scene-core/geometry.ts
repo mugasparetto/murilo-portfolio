@@ -152,6 +152,10 @@ export function buildTunnel(
 
   const pos = new Float32Array(sCount * uCount * 3);
   const col = new Float32Array(sCount * uCount * 3);
+  // the wall's outward normal, for the grid's hover spotlight only: it meets
+  // the cursor's ray with the tangent plane at each line
+  const nrm = new Float32Array(sCount * uCount * 3);
+  const n = new THREE.Vector3();
 
   const base = new THREE.Color(TUNNEL.colorBase);
   const hot = new THREE.Color(TUNNEL.colorHot);
@@ -172,11 +176,15 @@ export function buildTunnel(
 
     for (let j = 0; j < uCount; j++) {
       surfacePoint(-0.5 + j / radial, fr, v);
+      surfaceNormal(-0.5 + j / radial, fr, n);
 
       const k = (i * uCount + j) * 3;
       pos[k] = v.x;
       pos[k + 1] = v.y;
       pos[k + 2] = v.z;
+      nrm[k] = n.x;
+      nrm[k + 1] = n.y;
+      nrm[k + 2] = n.z;
       col[k] = c.r;
       col[k + 1] = c.g;
       col[k + 2] = c.b;
@@ -232,6 +240,7 @@ export function buildTunnel(
   const grid = new THREE.BufferGeometry();
   grid.setAttribute("position", posAttr);
   grid.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  grid.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
   grid.setIndex(lineIdx);
 
   const shell = new THREE.BufferGeometry();
