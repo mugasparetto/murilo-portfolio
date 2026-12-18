@@ -11,6 +11,8 @@ import {
   stepReflectVertex,
 } from "../scene-core/reflectionShader";
 import { TERRAIN_GRID } from "../scene-core/gridShader";
+import { SPOT, gridSpotUniforms } from "@/app/helpers/gridSpotlight";
+import { groundSpotUniforms, registerStepSolids } from "../scene-core/groundSpot";
 
 import {
   VhWindow,
@@ -156,6 +158,14 @@ export default function Steps({
         uGridLineWidth: { value: params.lineWidth * dpr },
         uGridLineColor: { value: new THREE.Color(0xe8e8e0) },
         uFillColor: { value: new THREE.Color(0x000000) },
+
+        // ---- hover spotlight: the terrain's, shared objects ----
+        ...gridSpotUniforms,
+        uSpotRadius: { value: SPOT.terrain.radius },
+        ...groundSpotUniforms,
+        uSpotGain: { value: SPOT.terrain.gain },
+        uSpotWiden: { value: SPOT.terrain.widen },
+        uSpotWash: { value: SPOT.terrain.wash },
 
         // inactive until something drives clipRef (see below)
         uClipPlanePoint: { value: new THREE.Vector3() },
@@ -312,6 +322,13 @@ export default function Steps({
   useEffect(() => {
     gl.localClippingEnabled = true;
   }, [gl]);
+
+  // the hover spotlight lands on the steps' solid faces — see
+  // scene-core/groundSpot
+  useEffect(() => {
+    registerStepSolids(steps.current, fillMat);
+    return () => registerStepSolids(null, null);
+  }, [fillMat]);
 
   useFrame(() => {
     if (!active.current) return;

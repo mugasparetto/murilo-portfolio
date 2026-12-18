@@ -13,6 +13,12 @@ import {
 import { TERRAIN_GRID } from "../scene-core/gridShader";
 import { CLIP_Z, terrainCutUniforms } from "../scene-core/terrainField";
 import { sectionOnScreen } from "@/app/helpers/sectionVisibility";
+import { SPOT, gridSpotUniforms } from "@/app/helpers/gridSpotlight";
+import {
+  groundSpotUniforms,
+  updateGroundSpot,
+  type GroundLattice,
+} from "../scene-core/groundSpot";
 import type { DoorProjection } from "../scene-core/doorProjection";
 import type { DoorImage } from "../scene-core/doorImage";
 
@@ -34,6 +40,9 @@ const GRID = TERRAIN_GRID;
  * overlap. See `terrainCurtainVertex`.
  */
 const CURTAIN_BEHIND = 20;
+
+/** no cursor: what the spotlight's hit search is handed off screen */
+const HIDDEN = new THREE.Vector4(0, 0, -1, 0);
 
 /** how far the cut face hangs below the cut, past the bottom of any screen */
 const CURTAIN_DROP = 6000;
@@ -153,6 +162,14 @@ export default function Terrain({
         },
         uPoolStrength: { value: params.reflectFloorStrength },
 
+        // ---- hover spotlight: shared objects, driven by <GridSpotlight /> ----
+        ...gridSpotUniforms,
+        uSpotRadius: { value: SPOT.terrain.radius },
+        ...groundSpotUniforms,
+        uSpotGain: { value: SPOT.terrain.gain },
+        uSpotWiden: { value: SPOT.terrain.widen },
+        uSpotWash: { value: SPOT.terrain.wash },
+
         // shared *objects* with the door's bake — see <Steps />
         uDoorImage: doorImage.uDoorImage,
         uDoorImageRect: doorImage.uDoorImageRect,
@@ -217,6 +234,8 @@ export default function Terrain({
 
   const tileLength = params.h;
   const scrollZ = useRef(0);
+  const rowShift = useRef(0);
+  const lattice = useRef<GroundLattice | null>(null);
 
   useFrame((_, delta) => {
     const material = materialRef.current;
@@ -312,6 +331,7 @@ export default function Terrain({
     // unchanged and only a single row enters at the far end, instead of a
     // whole tile of terrain appearing in one frame.
     const shift = scrollZ.current % rowStep;
+    rowShift.current = shift;
 
     for (let i = 0; i < children.length; i++) {
       const m = children[i] as THREE.Mesh;
@@ -326,6 +346,45 @@ export default function Terrain({
     cut.uCutOrigin.value = group.current.parent?.matrixWorld.elements[13] ?? 0;
     cut.uCutLive.value = sectionOnScreen("scene-hero") ? 1 : 0;
   });
+
+  // ---- hover spotlight: the point under the cursor ----
+  // After every camera writer (the rigs, and the tunnel at 0.5) and before the
+  // composer renders at 1, so the ray is cast from the pose this frame is
+  // drawn with. Above, at 0, this frame's rows and heights are already set.
+  useFrame((state, delta) => {
+    const frame = group.current;
+    if (!frame) return;
+
+    const ray = gridSpotUniforms.uSpotRay.value;
+    const live = ray.w > 0.001 && sectionOnScreen("scene-hero");
+
+    const nearRow = rowShift.current + tileLength * 0.5;
+    const L = (lattice.current ??= {
+      frame,
+      width: 0,
+      colStep: 0,
+      rowStep: 0,
+      nearRow: 0,
+      farZ: 0,
+      clipZ: CLIP_Z,
+    });
+    L.frame = frame;
+    L.width = params.w;
+    L.colStep = colStep;
+    L.rowStep = rowStep;
+    L.nearRow = nearRow;
+    L.farZ = Math.max(
+      nearRow - tiles * tileLength,
+      params.useHardClip > 0.5 ? params.maskFarZ : -Infinity,
+    );
+
+    updateGroundSpot(
+      state.camera,
+      live ? ray : HIDDEN,
+      L,
+      Math.min(delta, 0.1),
+    );
+  }, 0.9);
 
   return (
     <>

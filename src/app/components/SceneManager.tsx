@@ -11,6 +11,7 @@ import {
   type SceneParams,
 } from "@/slices/Hero/scene-core/params";
 import Diagnostics from "./Diagnostics";
+import GridSpotlight from "./GridSpotlight";
 import ParallaxRig from "./ParallaxRig";
 import ScrollRig from "./ScrollRig";
 import { ABOUT_POSE, HERO_POSE } from "./poses";
@@ -97,6 +98,9 @@ export default function SceneManager() {
       />
 
       <Postprocessing />
+
+      {/* the grids' hover light — the hero's ground and the tunnel read it */}
+      <GridSpotlight />
 
       {up.md && (
         <ParallaxRig

@@ -5,6 +5,11 @@ import {
   doorPatternChunk,
   hexToLinearVec3,
 } from "@/app/components/fluidShader";
+import {
+  SPOT,
+  gridSpotChunk,
+  gridSpotUniforms,
+} from "@/app/helpers/gridSpotlight";
 import { defaultParams } from "@/slices/Hero/scene-core/params";
 
 import { TUNNEL } from "./presets";
@@ -49,9 +54,15 @@ const GRID_VERT = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
   varying vec3 vColor;
+  varying vec3 vView;
+  varying vec3 vNormal;
 
   void main() {
     vColor = color;
+    // for the hover spotlight: where the line is, and which way the wall
+    // faces there — see ./geometry
+    vView = (modelViewMatrix * vec4(position, 1.0)).xyz;
+    vNormal = normalMatrix * normal;
     ${FADE_VERTEX}
   }
 `;
@@ -62,16 +73,27 @@ const GRID_VERT = /* glsl */ `
  * but the lines are drawn with depth writes off and on top of the shell: a line
  * mixed to black is still *painted*, so a fogged-out ring would quietly darken
  * the wall behind it. Fading the alpha leaves it alone.
+ *
+ * The hover spotlight (app/helpers/gridSpotlight) is added on top: a line
+ * under the cursor goes past white and the bloom spreads it, which is the only
+ * way a one-pixel line can glow. Where it lands is the cursor's ray meeting
+ * the wall's tangent plane at the line, so it lies on the tube as it curves
+ * away; and it goes into the distance through the same alpha.
  */
 const GRID_FRAG = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
   uniform float uOpacity;
+  uniform float uSpotGain;
   varying vec3 vColor;
+  varying vec3 vView;
+  varying vec3 vNormal;
+  ${gridSpotChunk}
 
   void main() {
     ${FADE_FACTOR}
-    gl_FragColor = vec4(vColor, uOpacity * fade);
+    vec3 col = vColor + uSpotColor * (uSpotGain * gridSpot(vView, vNormal));
+    gl_FragColor = vec4(col, uOpacity * fade);
   }
 `;
 
@@ -91,6 +113,10 @@ export function makeGridMaterial() {
       // handover, so this grid arrives exactly as the About section's copy of
       // it leaves rather than on top of it.
       uOpacity: { value: 1 },
+      // shared objects, driven by <GridSpotlight />
+      ...gridSpotUniforms,
+      uSpotRadius: { value: SPOT.tunnel.radius },
+      uSpotGain: { value: SPOT.tunnel.gain },
     },
     vertexShader: GRID_VERT,
     fragmentShader: GRID_FRAG,
