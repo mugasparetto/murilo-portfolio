@@ -21,7 +21,7 @@ import { useDetail } from "./workDetail";
  */
 
 /** how dark, at most */
-const DARK = 0.82;
+const DARK = 0.9;
 
 /** in: after a wait, slowly; out: at once, quicker — in s */
 const IN = { delay: 0.55, duration: 0.9 };

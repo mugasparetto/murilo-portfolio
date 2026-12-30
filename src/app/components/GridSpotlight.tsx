@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { useFrame } from "@react-three/fiber";
 
 import { SPOT, gridSpotUniforms } from "@/app/helpers/gridSpotlight";
+import { useDetail } from "@/slices/Works/scene/workDetail";
 
 const { damp } = THREE.MathUtils;
 
@@ -16,6 +17,10 @@ const { damp } = THREE.MathUtils;
  * tap and stayed there would read as a bug. The cursor is read off the window
  * rather than the canvas's event source, so the light follows it over the
  * page's own UI too — the ground is still under there.
+ *
+ * Out while a work is open in the tunnel: the cursor is on the work then, and
+ * the wall is only what is behind it. `held` rather than `shown`, so it stays
+ * out from one work to the next as well.
  */
 export default function GridSpotlight() {
   /** the cursor in CSS pixels, or null while there is none over the page */
@@ -70,13 +75,14 @@ export default function GridSpotlight() {
       }
     }
 
+    const on = c !== null && !useDetail.getState().held;
     strength.current = damp(
       strength.current,
-      c ? 1 : 0,
-      c ? SPOT.fadeIn : SPOT.fadeOut,
+      on ? 1 : 0,
+      on ? SPOT.fadeIn : SPOT.fadeOut,
       dt,
     );
-    if (!c && strength.current < 0.001) strength.current = 0;
+    if (!on && strength.current < 0.001) strength.current = 0;
 
     // The ray through that point, in view space: where the projection puts
     // NDC (x, y) at a depth of 1. Off the projection alone, so it is right
