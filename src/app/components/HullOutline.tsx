@@ -126,6 +126,9 @@ function getOutlineMaterial(look: Look) {
   return material;
 }
 
+/** the rim's width unless it is given one, in device pixels */
+export const RIM_THICKNESS = 1.5;
+
 type Props = {
   color?: THREE.ColorRepresentation;
   /** rim width in device pixels — constant at any distance */
@@ -173,7 +176,7 @@ type Props = {
  */
 export default function HullOutline({
   color = "white",
-  thickness = 1.5,
+  thickness = RIM_THICKNESS,
   opacity = 1,
   renderOrder = 10,
   overlay = false,

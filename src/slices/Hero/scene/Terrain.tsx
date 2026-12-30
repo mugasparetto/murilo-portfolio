@@ -21,6 +21,7 @@ import {
   updateGroundSpot,
   type GroundLattice,
 } from "../scene-core/groundSpot";
+import { figureShadowUniforms } from "../scene-core/figureShadowShader";
 import type { DoorProjection } from "../scene-core/doorProjection";
 import type { DoorImage } from "../scene-core/doorImage";
 
@@ -176,6 +177,9 @@ export default function Terrain({
         uSpotGain: { value: SPOT.terrain.gain },
         uSpotWiden: { value: SPOT.terrain.widen },
         uSpotWash: { value: SPOT.terrain.wash },
+
+        // the figure's shadow: shared objects, written by the figure
+        ...figureShadowUniforms,
 
         // shared *objects* with the door's bake — see <Steps />
         uDoorImage: doorImage.uDoorImage,

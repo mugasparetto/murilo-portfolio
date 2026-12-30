@@ -5,6 +5,7 @@ import {
 } from "./reflectionShader";
 import { gridFunctions } from "./gridShader";
 import { gridSpotChunk } from "@/app/helpers/gridSpotlight";
+import { figureShadowChunk } from "./figureShadowShader";
 import { terrainCutChunk, terrainField } from "./terrainField";
 
 export const terrainVertex = /* glsl */ `
@@ -157,11 +158,14 @@ export const terrainFragment = /* glsl */ `
   uniform float uSpotWiden;
   uniform float uSpotWash;
 
+  uniform float uFigureGround;   // the ground's share of the figure's shadow
+
 ${doorReflectUniforms}
 ${doorReflectFunctions}
 ${gridFunctions}
 ${gridSpotChunk}
 ${introWaveChunk}
+${figureShadowChunk}
 
   void main() {
     if (vWorldZ > uClipZ) discard;
@@ -184,6 +188,13 @@ ${introWaveChunk}
     );
     float near = mix(uLineFadeMin, 1.0, pow(1.0 - away, uLineFadePower));
     vec3 lineColor = mix(uFillColor, uLineColor, near);
+
+    // ---- THE FIGURE'S SHADOW ----
+    // the end of it, where it runs on off the first step, until that step lifts
+    float shade = uFigureGround > 0.0
+      ? figureShade(vWorldPos) * uFigureGround
+      : 0.0;
+    lineColor *= figureLines(shade);
 
     // ---- HOVER SPOTLIGHT ----
     // The lines under the cursor go past white, for the bloom, and a little
@@ -220,7 +231,7 @@ ${introWaveChunk}
         // raw: the pool is placed and weighted by hand, so it skips the
         // distance falloff that would otherwise crush it this far from the door
         color += doorReflectionRaw(vWorldPos, vec3(0.0, 1.0, 0.0))
-               * (pool * uPoolStrength);
+               * (pool * uPoolStrength * (1.0 - shade));
       }
     }
 

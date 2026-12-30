@@ -111,7 +111,7 @@ export function useDoorImage({
   );
 
   // linked with the ground it lights, before the first bake
-  useEffect(() => addSideScene(bake), [bake]);
+  useEffect(() => addSideScene({ ...bake, hold: "ground" }), [bake]);
 
   useFrame(() => {
     if (enabledRef && !enabledRef.current) return;

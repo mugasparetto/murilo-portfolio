@@ -429,11 +429,10 @@ export default function Warmup() {
           if (hold.late) continue;
           if (!hold.linking) {
             hold.linking = link(gl, hold.group, camera, state.scene, target);
-            if (hold.name === "ground") {
-              for (const side of gpuSideScenes()) {
-                for (const m of link(gl, side.scene, side.camera, null, target))
-                  hold.linking.add(m);
-              }
+            for (const side of gpuSideScenes()) {
+              if (side.hold !== hold.name) continue;
+              for (const m of link(gl, side.scene, side.camera, null, target))
+                hold.linking.add(m);
             }
             hold.total = hold.linking.size;
           }

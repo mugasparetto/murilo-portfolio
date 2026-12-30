@@ -14,6 +14,11 @@ import {
 import { TERRAIN_GRID } from "../scene-core/gridShader";
 import { SPOT, gridSpotUniforms } from "@/app/helpers/gridSpotlight";
 import { groundSpotUniforms, registerStepSolids } from "../scene-core/groundSpot";
+import {
+  FIGURE_SHADOW,
+  figureShadowUniforms,
+  shadeLines,
+} from "../scene-core/figureShadowShader";
 
 import {
   VhWindow,
@@ -128,6 +133,8 @@ export default function Steps({
     m.depthWrite = false;
     m.transparent = true;
     m.opacity = LINE_OPACITY;
+    // the figure's shadow crosses the edges along with the faces
+    shadeLines(m);
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -185,6 +192,9 @@ export default function Steps({
         uSpotGain: { value: SPOT.terrain.gain },
         uSpotWiden: { value: SPOT.terrain.widen },
         uSpotWash: { value: SPOT.terrain.wash },
+
+        // the figure's shadow: shared objects, written by the figure
+        ...figureShadowUniforms,
 
         // inactive until something drives clipRef (see below)
         uClipPlanePoint: { value: new THREE.Vector3() },
@@ -304,6 +314,10 @@ export default function Steps({
     if (stepsRoot.current) stepsRoot.current.visible = staircase;
 
     if (human.current) human.current.visible = t < HUMAN_EXIT;
+
+    // the ground keeps his shadow only while the stairs stand on it
+    figureShadowUniforms.uFigureGround.value =
+      1 - THREE.MathUtils.smoothstep(t * stepCount, 0, FIGURE_SHADOW.groundLift);
   });
 
   // Door look/time/colors ride along on the shared uniform objects, so all we

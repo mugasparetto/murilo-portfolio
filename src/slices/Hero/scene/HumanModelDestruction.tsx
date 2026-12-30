@@ -26,6 +26,7 @@ import { claimPress } from "@/app/helpers/press";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { afterLoad, intro, introParts } from "@/app/loading/intro";
 import type { DoorProjection } from "../scene-core/doorProjection";
+import { isShown, useFigureShadow } from "../scene-core/figureShadow";
 
 type GLTFResult = GLTF & {
   nodes: {
@@ -273,12 +274,6 @@ const HIT_REFRESH = 6;
 
 /** Stands in for the hit box's `raycast` while the figure is out of reach. */
 const NO_RAYCAST: THREE.Mesh["raycast"] = () => {};
-
-/** Whether `object` is actually drawn: itself and every ancestor visible. */
-function isShown(object: THREE.Object3D | null) {
-  for (let o = object; o; o = o.parent) if (!o.visible) return false;
-  return true;
-}
 
 type Props = JSX.IntrinsicElements["group"] & {
   /**
@@ -559,6 +554,16 @@ export default function Model({ doorProjectionRef, ...props }: Props) {
   );
 
   useEffect(() => () => innerMaterial.dispose(), [innerMaterial]);
+
+  // what he keeps the door's light from, on the steps and the ground
+  useFigureShadow({
+    figure: group,
+    whole: unified,
+    skin,
+    pieces: fractured,
+    innerMaterial,
+    doorProjectionRef,
+  });
 
   return (
     <group ref={group} {...props} dispose={null}>

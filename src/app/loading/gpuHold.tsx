@@ -126,9 +126,13 @@ subscribeIntro(() => {
 
 /**
  * Something the hero draws outside the scene, into a texture, so that nothing
- * walking the scene would find it: linked along with the ground.
+ * walking the scene would find it: linked along with the part it belongs to.
  */
-export type SideScene = { scene: THREE.Object3D; camera: THREE.Camera };
+export type SideScene = {
+  scene: THREE.Object3D;
+  camera: THREE.Camera;
+  hold: HeroPart;
+};
 
 const sideScenes = new Set<SideScene>();
 

@@ -1,6 +1,7 @@
 import { introWaveChunk } from "./introWave";
 import { gridColumnCoord, gridFunctions } from "./gridShader";
 import { gridSpotChunk } from "@/app/helpers/gridSpotlight";
+import { figureShadowChunk } from "./figureShadowShader";
 
 /**
  * Reflection of the door onto other surfaces.
@@ -189,6 +190,7 @@ ${gridColumnCoord}
 ${gridFunctions}
 ${gridSpotChunk}
 ${introWaveChunk}
+${figureShadowChunk}
 
 void main() {
   // ---- OPTIONAL CLIP PLANE ----
@@ -226,9 +228,16 @@ void main() {
     );
   }
 
+  // the figure's shadow, which keeps out the door's light and not the cursor's
+  float shade = figureShade(vWorldPos);
+
   // the hover spotlight, as the ground draws it (no line fade: the steps are
   // all near)
-  vec3 lineColor = mix(uGridLineColor, uSpotColor * uSpotGain, spot);
+  vec3 lineColor = mix(
+    uGridLineColor * figureLines(shade),
+    uSpotColor * uSpotGain,
+    spot
+  );
   vec3 cellColor = uFillColor + uSpotColor * (uSpotWash * spot);
 
   // On lines => grid~0 => lineColor. Inside => grid~1 => cellColor.
@@ -239,7 +248,8 @@ void main() {
     base = base * waveLit(vWorldPos.xz)
          + waveHot(vWorldPos.xz) * (0.6 * (1.0 - grid));
   }
-  vec3 outCol = base + doorReflection(vWorldPos, normalize(vWorldNormal));
+  vec3 outCol = base
+    + doorReflection(vWorldPos, normalize(vWorldNormal)) * (1.0 - shade);
 
   gl_FragColor = vec4(outCol, 1.0);
 }
