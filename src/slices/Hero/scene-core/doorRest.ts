@@ -25,7 +25,7 @@ export const COMPACT_DOOR = {
   /** added to `params.doorY` */
   lift: -540,
   /** the hero group's y, in place of `params.groupY` */
-  groupY: -250,
+  groupY: -150,
 };
 
 /**

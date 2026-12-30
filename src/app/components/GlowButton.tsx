@@ -4,6 +4,8 @@ export interface GlowButtonProps {
   children?: ReactNode;
   /** px — how far the cut runs along each side of the two cut corners */
   cut?: number;
+  /** px — how thick the lit edge is */
+  ring?: number;
   /** fill behind the label */
   tint?: string;
   textColor?: string;
@@ -24,6 +26,7 @@ export interface GlowButtonProps {
 export default function GlowButton({
   children,
   cut = 12,
+  ring = 1,
   tint = "#000",
   textColor = "#fff",
   disabled = false,
@@ -40,6 +43,7 @@ export default function GlowButton({
       style={
         {
           "--glow-cut": `${cut}px`,
+          "--glow-ring": `${ring}px`,
           "--glow-tint": tint,
           color: textColor,
         } as CSSProperties
@@ -47,7 +51,7 @@ export default function GlowButton({
     >
       <span aria-hidden="true" className="glow-button-halo" />
       <span aria-hidden="true" className="glow-button-fill" />
-      <span className="relative z-[2] inline-flex w-full items-center justify-between gap-[inherit]">
+      <span className="relative z-[2] inline-flex w-full items-center justify-center gap-[inherit] md:justify-between">
         {children}
       </span>
     </button>

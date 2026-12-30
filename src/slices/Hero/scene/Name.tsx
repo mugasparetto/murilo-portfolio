@@ -82,7 +82,12 @@ export type Layout = {
   /** each line's own ink width at NOMINAL: what `align="left"` shifts by */
   widths: number[];
   /** each echo resolved: its baseline, and its stroke width in cap heights */
-  echoes: { reveal: number; baseline: number; stroke: number; opacity: number }[];
+  echoes: {
+    reveal: number;
+    baseline: number;
+    stroke: number;
+    opacity: number;
+  }[];
 };
 
 /**

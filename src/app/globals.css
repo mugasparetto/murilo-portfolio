@@ -143,10 +143,10 @@ html.lenis-stopped {
  * The outline is a rectangle with its top-left and bottom-right corners cut off
  * by `--glow-cut`. No border-radius can draw that, and a `clip-path` on the button
  * would take the halo with it, so each layer is cut on its own: the fill to the
- * outline, and the two layers of the edge to a ring `--ring` wide, the
+ * outline, and the two layers of the edge to a ring `--glow-ring` wide, the
  * outline with itself inset punched out of it (evenodd):
  *
- * - ::before — a static 140° gradient, 1px. Bright top-left, a fainter catch
+ * - ::before — a static 140° gradient. Bright top-left, a fainter catch
  *   bottom-right, dimmer in between but never gone.
  * - ::after — the same ring in solid colour, faded in on hover so the whole
  *   border lights up.
@@ -220,7 +220,7 @@ html.lenis-stopped {
 
 .glow-button::before,
 .glow-button::after {
-  --ring: 1px;
+  --ring: var(--glow-ring);
   content: "";
   position: absolute;
   z-index: 1;
@@ -256,7 +256,7 @@ html.lenis-stopped {
   );
 }
 
-/* hover fills the ring in: the same 1px, solid all the way round, faded over
+/* hover fills the ring in: the same width, solid all the way round, faded over
    the gradient (gradients don't transition, opacity does) */
 .glow-button::after {
   background: #e8eaef;

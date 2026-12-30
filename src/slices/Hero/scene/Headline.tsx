@@ -77,10 +77,11 @@ function ArrowDown({ className }: { className?: string }) {
 
 /**
  * The Works buttons' caps and rolls (WorksPosters' BUTTON), with more room
- * round them, in <GlowButton />'s own shape and lit edge.
+ * round them, in <GlowButton />'s own shape and lit edge. Below md they are
+ * slimmer and the label stands alone, its icon hidden.
  */
 const CTA =
-  "fly-button group/button pointer-events-auto gap-4 px-5 py-3.5 text-xs tracking-[0.15em] whitespace-nowrap uppercase md:gap-6 md:px-6 md:py-4 md:text-sm md:tracking-[0.2em]";
+  "fly-button group/button pointer-events-auto px-5 py-3 text-xs tracking-[0.15em] whitespace-nowrap uppercase md:gap-6 md:px-6 md:py-4 md:text-sm md:tracking-[0.2em]";
 
 type Props = {
   tagline: KeyTextField;
@@ -171,7 +172,7 @@ export default function HeadlineOverlay({
     // observer, so these reads don't force one.
     const ro = new ResizeObserver(() => {
       overlay.height = el.offsetHeight;
-      glassEl.style.height = `${overlay.height}px`;
+      glassEl.style.height = `${overlay.height - 30}px`;
       glassEl.style.setProperty("--text-left", `${textEl.offsetLeft}px`);
       glassEl.style.setProperty(
         "--text-right",
@@ -260,17 +261,20 @@ export default function HeadlineOverlay({
         </div>
 
         {/* one width for both: stacked below md, side by side from there */}
-        <div className="mt-5 grid w-fit auto-cols-fr auto-rows-fr gap-3 md:mt-10 md:grid-flow-col md:gap-6">
+        <div className="mt-5 grid w-fit auto-cols-fr auto-rows-fr grid-flow-col md:grid-flow-row gap-3 md:mt-10 lg:grid-flow-col lg:gap-6">
           <GlowButton
             onClick={() => {}}
             className={CTA}
             tint="#000"
             textColor="#fff"
             cut={12}
+            ring={1.5}
           >
             <Roll>View works</Roll>
             {/* top to bottom, the way the arrow points */}
-            <Fly dir={[0, 1]} icon={ArrowDown} size="size-[1.1em]" />
+            <span className="hidden md:contents">
+              <Fly dir={[0, 1]} icon={ArrowDown} size="size-[1.1em]" />
+            </span>
           </GlowButton>
           {/* the door stretches, and the form comes up in it: ./doorStretch.
               With no canvas there is no door, and the page would be held under
@@ -288,7 +292,9 @@ export default function HeadlineOverlay({
           >
             <Roll>Get in touch</Roll>
             {/* up and to the right, the way the plane points */}
-            <Fly dir={[1, -1]} icon={SendIcon} size="size-[1.25em]" />
+            <span className="hidden md:contents">
+              <Fly dir={[1, -1]} icon={SendIcon} size="size-[1.25em]" />
+            </span>
           </GlowButton>
         </div>
       </div>
