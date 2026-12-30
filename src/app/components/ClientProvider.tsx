@@ -12,14 +12,16 @@ import FrameCap from "./FrameCap";
 import IntroController from "@/app/loading/IntroController";
 import { canvasFailed, canvasMade, onNoCanvas } from "@/app/loading/intro";
 
+import { drawnInSoftware } from "@/app/helpers/softwareGl";
+import { useNoCanvas } from "@/app/hooks/noCanvas";
 import { ScrollYProvider } from "@/app/hooks/ScrollY";
 import { SceneRegistryProvider } from "@/app/hooks/SceneRegistry";
 import { FOV } from "./poses";
 
 /**
  * The canvas's renderer, made here rather than by R3F only to hear about it
- * when the browser won't give a WebGL context: the page then goes on without
- * a canvas (see `canvasFailed`).
+ * when the browser won't give a WebGL context, or gives one with no graphics
+ * card behind it: the page then goes on without a canvas (see `canvasFailed`).
  *
  * Both buffers the composer makes redundant are off. The scene is drawn into
  * <Postprocessing />'s own render targets and only the final fullscreen pass
@@ -41,6 +43,11 @@ const makeRenderer = (
       alpha: false,
       stencil: false,
     });
+    if (drawnInSoftware(renderer.getContext())) {
+      renderer.dispose();
+      renderer.forceContextLoss();
+      throw new Error("No graphics card to draw the scene with");
+    }
     renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
     canvasMade();
     return renderer;
@@ -49,6 +56,58 @@ const makeRenderer = (
     throw error;
   }
 };
+
+/**
+ * The page's one canvas, behind everything. Taken out once there turns out to be
+ * nothing to draw it with: R3F would go on asking for a renderer, and a context
+ * that was given back leaves the browser's own broken picture on the page.
+ */
+function SceneCanvas({
+  eventSource,
+}: {
+  eventSource: RefObject<HTMLElement | null>;
+}) {
+  if (useNoCanvas()) return null;
+
+  return (
+    <Canvas
+      dpr={[1, 1.5]}
+      // <FrameCap /> below owns the loop; see there for why it's capped.
+      frameloop="never"
+      gl={makeRenderer}
+      // R3F's types leave out the null a ref starts at
+      eventSource={eventSource as RefObject<HTMLElement>}
+      eventPrefix="client"
+      camera={{
+        fov: FOV,
+        near: 50,
+        far: 100000,
+        position: [0, 200, 3380],
+      }}
+      onCreated={({ gl }) => {
+        // Make colors match the classic "raw" look more closely
+        gl.toneMapping = THREE.NoToneMapping; // ✅ prevents whites/yellows being compressed
+        gl.toneMappingExposure = 1.0;
+
+        // Ensure output transform is correct & consistent
+        // (In modern three, this is preferred over outputEncoding)
+        gl.outputColorSpace = THREE.SRGBColorSpace;
+      }}
+      style={{
+        width: "100%",
+        height: "100vh",
+        position: "fixed",
+        inset: 0,
+      }}
+    >
+      <FrameCap fps={82} />
+
+      <ScrollYProvider>
+        <SceneManager />
+      </ScrollYProvider>
+    </Canvas>
+  );
+}
 
 export default function ClientProvider({
   children,
@@ -70,42 +129,7 @@ export default function ClientProvider({
       }}
     >
       <SceneRegistryProvider>
-        <Canvas
-          dpr={[1, 1.5]}
-          // <FrameCap /> below owns the loop; see there for why it's capped.
-          frameloop="never"
-          gl={makeRenderer}
-          // R3F's types leave out the null a ref starts at
-          eventSource={eventSourceRef as RefObject<HTMLElement>}
-          eventPrefix="client"
-          camera={{
-            fov: FOV,
-            near: 50,
-            far: 100000,
-            position: [0, 200, 3380],
-          }}
-          onCreated={({ gl }) => {
-            // Make colors match the classic "raw" look more closely
-            gl.toneMapping = THREE.NoToneMapping; // ✅ prevents whites/yellows being compressed
-            gl.toneMappingExposure = 1.0;
-
-            // Ensure output transform is correct & consistent
-            // (In modern three, this is preferred over outputEncoding)
-            gl.outputColorSpace = THREE.SRGBColorSpace;
-          }}
-          style={{
-            width: "100%",
-            height: "100vh",
-            position: "fixed",
-            inset: 0,
-          }}
-        >
-          <FrameCap fps={82} />
-
-          <ScrollYProvider>
-            <SceneManager />
-          </ScrollYProvider>
-        </Canvas>
+        <SceneCanvas eventSource={eventSourceRef} />
 
         {/* Normal DOM scroller on top */}
         <main ref={eventSourceRef} style={{ position: "relative" }}>

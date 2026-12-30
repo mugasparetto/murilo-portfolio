@@ -951,8 +951,8 @@ html[data-intro="hero"]
 }
 
 /*
- * No canvas (`data-canvas` is only there with one): no script, no WebGL, or a
- * script that failed. The canvas is what places the name and the headline and
+ * No canvas (`data-canvas` is only there with one): no script, no WebGL, no
+ * graphics card to draw it with, or a script that failed. The canvas is what places the name and the headline and
  * shows them, so here they are plain blocks, one under the other, and the name
  * is the heading itself, which is otherwise only there to be read out.
  */
@@ -992,7 +992,98 @@ html:not([data-canvas]) [data-reveal="name"]:not([data-measured]) h1 {
   }
 }
 
-/* and the contact is black type for the colours the canvas has behind it */
+/* The sections one under the other. What is taken off is the scroll the camera
+   flies on and the overlaps its handovers need: screens of black without it. */
+html:not([data-canvas]) [data-slice-type="hero"] {
+  height: auto;
+  min-height: 100vh;
+}
+
+html:not([data-canvas]) :is(#about, #works, #contact) {
+  margin-top: 0 !important;
+  scroll-margin-top: 0;
+}
+
+/* nor is there a tunnel for its last block to be pulled up into */
+html:not([data-canvas]) #about [data-arrive="meta"] {
+  margin-bottom: 0;
+}
+
+/* The works, as a list: see <WorksPosters />. */
+html:not([data-canvas]) #works {
+  height: auto;
+  padding: 6rem max(var(--block-inset, 1.5rem), 1.5rem) 8rem;
+}
+
+html:not([data-canvas]) #works > h2 {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0 0 3rem;
+  overflow: visible;
+  clip-path: none;
+  font: 800 clamp(2.5rem, 9vw, 7rem) / 1 var(--font-display);
+  text-transform: uppercase;
+}
+
+html:not([data-canvas]) [data-works] {
+  position: static;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: 4rem 2rem;
+  height: auto;
+  overflow: visible;
+}
+
+html:not([data-canvas]) .poster-title {
+  position: static;
+  translate: none;
+  transform: none !important;
+  transition: none;
+}
+
+/* the name rolls in with the tunnel: here it is its own text */
+html:not([data-canvas]) .poster-roll {
+  display: none;
+}
+
+html:not([data-canvas]) .poster-roll.poster-year {
+  position: static;
+  display: block;
+  margin: 1.5rem 0 0;
+  translate: none;
+  opacity: 1;
+}
+
+html:not([data-canvas]) .poster-year > * {
+  translate: none;
+}
+
+html:not([data-canvas]) .poster-name {
+  display: block;
+  margin-top: 0.75rem;
+  font: 800 clamp(1.5rem, 4vw, 2.25rem) / 1.1 var(--font-display);
+  text-transform: uppercase;
+}
+
+html:not([data-canvas]) [data-poster-actions] {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  width: auto;
+  margin-top: 1.5rem;
+  translate: none;
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* and a work opens over them, on black of its own */
+html:not([data-canvas]) .detail-panel[data-open] {
+  background: #000;
+}
+
+/* the contact is black type for the colours the canvas has behind it */
 html:not([data-canvas]) #contact {
   background: #fff;
 }

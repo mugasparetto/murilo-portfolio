@@ -16,6 +16,8 @@ import { useLenis } from "lenis/react";
 import { PrismicRichText } from "@prismicio/react";
 
 import { SCROLL_KEYS, TYPING } from "@/app/helpers/scrollKeys";
+import { useNoCanvas } from "@/app/hooks/noCanvas";
+import { intro, onNoCanvas } from "@/app/loading/intro";
 import { blockInset } from "@/slices/Hero/scene/Name";
 
 import {
@@ -54,6 +56,7 @@ import {
   workClient,
   workDescription,
   workFacts,
+  workImages,
   workLive,
   workMedias,
   workTitle,
@@ -275,6 +278,15 @@ function Panel({
     lenis.stop();
     detailScroll.panels[index] = { lenis, el, medias: [] };
 
+    // with no frame loop to move it, the panel scrolls as the browser has it
+    const drop = () => {
+      lenis.destroy();
+      if (detailScroll.panels[index]?.lenis === lenis) {
+        detailScroll.panels[index] = null;
+      }
+    };
+    const offNoCanvas = onNoCanvas(drop);
+
     // Lenis keeps the scroll's height, and measures it again only when its
     // content's box changes size — not on a change of padding, which is
     // outside that box. So its border box is watched too.
@@ -282,11 +294,9 @@ function Panel({
     ro.observe(content, { box: "border-box" });
 
     return () => {
+      offNoCanvas();
       ro.disconnect();
-      lenis.destroy();
-      if (detailScroll.panels[index]?.lenis === lenis) {
-        detailScroll.panels[index] = null;
-      }
+      drop();
     };
   }, [index]);
 
@@ -308,6 +318,8 @@ function Panel({
     .join(" · ");
 
   const medias = withMedia ? workMedias(item) : [];
+  // drawn by the canvas when there is one
+  const poster = useNoCanvas() && withMedia ? workImages(item)[0] : null;
   const mediaEls = useRef<(HTMLElement | null)[]>([]);
 
   // its pictures handed to the frame loop to be drawn, measured again on any
@@ -393,7 +405,12 @@ function Panel({
             aria-hidden
             data-detail-inside
             className="h-(--ph) w-(--pw) shrink-0"
-          />
+          >
+            {poster && (
+              // eslint-disable-next-line @next/next/no-img-element -- Prismic's CDN sizes it
+              <img src={poster} alt="" className="size-full object-cover" />
+            )}
+          </div>
 
           <div className="mt-(--gap) lg:mt-0 lg:flex lg:min-h-(--ph) lg:w-(--panel) lg:shrink-0 lg:flex-col lg:justify-center">
             {/* the words' block, as tall as its words: beside a taller
@@ -667,9 +684,18 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
     /** the HUD's flight to work `i`, as a promise of arriving */
     const fly = (i: number, immediate: boolean) =>
       new Promise<void>((resolve) => {
+        // with no canvas it opens over the list, wherever that is, and a flight
+        // that had already left has nowhere to arrive
+        const off = onNoCanvas(resolve);
+        const arrive = () => {
+          off();
+          resolve();
+        };
         const t = hudLayout(count).ticks[i];
-        if (t == null) resolve();
-        else flyToWorks(lenis, t, resolve, { force: true, immediate });
+        if (t == null) arrive();
+        else if (intro.canvas) {
+          flyToWorks(lenis, t, arrive, { force: true, immediate });
+        }
       });
 
     void (async () => {
@@ -683,6 +709,18 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
         hold();
         await frames(2);
         if (stale()) return;
+
+        // No canvas after all: the page has just got shorter, and closing the
+        // work should leave the visitor at the list it is from.
+        onNoCanvas(() => {
+          requestAnimationFrame(() => {
+            const list = document.getElementById("works");
+            if (!list) return;
+            // by the page's own scroll: Lenis still has the one from before
+            const y = list.getBoundingClientRect().top + window.scrollY;
+            lenis.scrollTo(y, { immediate: true, force: true });
+          });
+        });
       }
 
       const out = paper.work;

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { PrismicNextLink } from "@prismicio/next";
 
+import { useNoCanvas } from "@/app/hooks/noCanvas";
 import { measure, type Layout } from "@/slices/Hero/scene/Name";
 
 import {
@@ -18,7 +19,14 @@ import {
   publishPosterView,
 } from "./posterDom";
 import { showWork } from "./workDetail";
-import { workLive, workTitle, workUrl, workYear, type WorkItem } from "./works";
+import {
+  workImages,
+  workLive,
+  workTitle,
+  workUrl,
+  workYear,
+  type WorkItem,
+} from "./works";
 
 /**
  * What goes with the posters on the tunnel's wall: the work's name in the
@@ -56,6 +64,12 @@ import { workLive, workTitle, workUrl, workYear, type WorkItem } from "./works";
  * a new tab, but a plain click doesn't leave the page: it opens the work in
  * the tunnel (see ./WorksDetail), and the name moves over to the right with
  * the rest of it.
+ *
+ * ── With no canvas ────────────────────────────────────────────────────────
+ *
+ * There is no tunnel to fly down, and nothing to say which work is up: they are
+ * a list then, in the page's flow, each with its picture and its name as text.
+ * Laid out in globals.css, under "No canvas".
  */
 
 export type WorksPostersProps = {
@@ -303,6 +317,7 @@ export function TitleSvg({
 function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
   const year = workYear(item);
   const { caps, layout } = useTitleLayout(item);
+  const picture = useNoCanvas() ? workImages(item)[0] : null;
 
   return (
     <div
@@ -317,6 +332,16 @@ function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
           : undefined
       }
     >
+      {picture && (
+        // eslint-disable-next-line @next/next/no-img-element -- Prismic's CDN sizes it
+        <img
+          src={picture}
+          alt=""
+          loading="lazy"
+          className="aspect-4/3 w-full object-cover"
+        />
+      )}
+
       {year && (
         <div
           aria-hidden
@@ -341,14 +366,21 @@ function PosterTitle({ index, item }: { index: number; item: WorkItem }) {
         </div>
       )}
 
+      {/* the name again, for the list there is with no canvas */}
+      <h3 className="poster-name hidden">{workTitle(item)}</h3>
+
       <PosterActions index={index} item={item} />
     </div>
   );
 }
 
 export default function WorksPosters({ works }: WorksPostersProps) {
+  const noCanvas = useNoCanvas();
+
   return (
-    <div className={LAYER}>
+    // another element for the list, not this one moved: a layer the size of the
+    // screen going down the page counts as the whole screen shifting
+    <div key={noCanvas ? "list" : "layer"} data-works className={LAYER}>
       {works.map((item, i) => (
         <PosterTitle key={i} index={i} item={item} />
       ))}

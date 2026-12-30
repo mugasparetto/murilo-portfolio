@@ -4,6 +4,7 @@ import { CSSProperties, FC, Suspense, useEffect, useId, useRef } from "react";
 import { asLink, Content, isFilled } from "@prismicio/client";
 import { SliceComponentProps } from "@prismicio/react";
 
+import { useNoCanvas } from "@/app/hooks/noCanvas";
 import { useSceneRegistry } from "@/app/hooks/SceneRegistry";
 import { blockInset } from "@/slices/Hero/scene/Name";
 import { publishOverWash } from "@/slices/Works/scene/overWash";
@@ -52,7 +53,9 @@ const Contact: FC<ContactProps> = ({ slice, index, slices }) => {
   const id = useId();
   const { register, remove } = useSceneRegistry();
 
-  const underWorks = slices[index - 1]?.slice_type === "works";
+  // with no canvas there is no water either, and the works are a list above it
+  const noCanvas = useNoCanvas();
+  const underWorks = !noCanvas && slices[index - 1]?.slice_type === "works";
 
   // One with no label or no address yet is left out rather than linked
   // nowhere.
