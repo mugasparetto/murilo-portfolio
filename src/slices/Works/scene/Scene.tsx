@@ -26,7 +26,11 @@ import {
   worksSectionVh,
 } from "../scene-core/presets";
 import { tunnelResources } from "../scene-core/resources";
-import { CALM, POOL_REFLECTION } from "../scene-core/tunnelShader";
+import {
+  CALM,
+  POOL_REFLECTION,
+  WASH_OVERSCAN,
+} from "../scene-core/tunnelShader";
 import { flight } from "./flight";
 import { useCompactFlight } from "./flightPace";
 import HudDriver from "./HudDriver";
@@ -96,9 +100,6 @@ const ABOUT_EYE = new THREE.Vector3(...ABOUT_POSE.position);
 
 /** how far in front of the camera the submerged wash hangs — well clear of `near` */
 const WASH_DIST = 120;
-
-/** how much bigger than the screen the wash is each way, so no edge shows */
-const WASH_OVERSCAN = 1.05;
 
 const BLACK = new THREE.Color(0x000000);
 
@@ -376,6 +377,8 @@ export default function Scene({
 
     live.poolMat.uniforms.uTime.value = f.time;
     live.washMat.uniforms.uTime.value = f.time;
+    live.washMat.uniforms.uDark.value = washCalm.dark;
+    flight.fluidTime = f.time;
 
     let submersion = 0;
 

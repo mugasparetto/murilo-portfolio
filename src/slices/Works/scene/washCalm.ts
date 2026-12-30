@@ -16,6 +16,9 @@
  * frame. `on` says whether the copy is showing at all: the patch comes and
  * goes with it, eased in ./Scene.
  *
+ * `dark` is how far the whole wash has gone to black, 0..1: the contact's
+ * figure has the fluid instead (../../Contact/scene/swap). Already eased.
+ *
  * A module object rather than a store: nothing re-renders on it, it is only
  * read in the frame loop.
  */
@@ -32,7 +35,8 @@ export const washCalm: {
   box: WashCalmBox | null;
   on: boolean;
   typing: boolean;
-} = { box: null, on: false, typing: false };
+  dark: number;
+} = { box: null, on: false, typing: false, dark: 0 };
 
 /** Measure `els` together (their union), padded by `pad` CSS px. */
 export function publishWashCalm(els: (Element | null)[], pad: number) {
@@ -68,4 +72,8 @@ export function setWashCalmOn(on: boolean) {
 
 export function setWashTyping(typing: boolean) {
   washCalm.typing = typing;
+}
+
+export function setWashDark(dark: number) {
+  washCalm.dark = dark;
 }

@@ -11,6 +11,10 @@ import { afterLoad, intro } from "@/app/loading/intro";
 import SceneErrorBoundary from "@/app/components/SceneErrorBoundary";
 import CircularText from "@/slices/Hero/scene/CircularText";
 import { flight } from "@/slices/Works/scene/flight";
+import {
+  doorPatternUniforms,
+  washWindowChunk,
+} from "@/slices/Works/scene-core/tunnelShader";
 
 import { useBandTexture } from "./bandTexture";
 
@@ -23,6 +27,7 @@ import {
   pointCount,
   type ContactSlot,
 } from "./contactSlots";
+import { publishFigureHit, swap } from "./swap";
 
 /**
  * The contact section's canvas half: a human facing the visitor, black with
@@ -90,6 +95,13 @@ import {
  * One that is cut off by a newer one (a send mid-wave) is faded out over
  * {@link FADE} instead (see {@link shotWeight}). The breathing never stops
  * under them, at full weight.
+ *
+ * ── Trading places with the wash ───────────────────────────────────────────
+ *
+ * Clicked, he takes the wash's fluid and the wash goes black (./swap). The
+ * fluid in him is the wash's own at that point of the screen, not a pattern
+ * laid on his body: he is a window onto what was behind him. The ring and the
+ * band, black on the fluid, turn white on the black.
  */
 
 /** ../../Works/scene/Scene writes the tunnel camera at 0.5; the composer draws at 1. */
@@ -245,16 +257,35 @@ function nextGap() {
 }
 
 /**
- * The fill's cut uniforms, shared by reference with its compiled program (see
+ * The fill's own uniforms, shared by reference with its compiled program (see
  * `onBeforeCompile` in the component). Module-level: there is one contact
  * figure.
  */
-const cutUniforms = {
+const fillUniforms = {
   uCutY: { value: -1e6 },
   uCutBand: { value: 1 },
   /** how far he is faded in: the water's, as the copy's */
   uFade: { value: 1 },
+  /** how far he has the wash's fluid in him: see ./swap */
+  uSwap: { value: 0 },
+  /** the frame, in device px, and the wash's clock: see `washWindowChunk` */
+  uScreen: { value: new THREE.Vector2(1, 1) },
+  uTime: { value: 0 },
+  ...doorPatternUniforms(),
 };
+
+/** Turns everything drawn under `object` to `ink`: the ring and its centre. */
+function setInk(object: THREE.Object3D, ink: THREE.Color) {
+  object.traverse((o) => {
+    const material = (o as THREE.Mesh).material as
+      | THREE.MeshBasicMaterial
+      | undefined;
+    material?.color?.copy(ink);
+  });
+}
+
+/** No bound at all, for a raycast that has to test the pose itself. */
+const UNBOUNDED = new THREE.Sphere(new THREE.Vector3(), Infinity);
 
 /**
  * Readies the figure and the ring for their first frame, long before it: their
@@ -367,6 +398,9 @@ export default function ContactScene() {
   /** the figure's cut below `lg`, in device px up from the bottom — see <HullOutline cut /> */
   const cut = useRef({ y: -1e6, band: 1 });
 
+  /** the frame he was last drawn in, for the hit test: its size, in CSS px, and tan(fov / 2) */
+  const view = useRef({ width: 1, height: 1, tanHalf: 1 });
+
   /** whether {@link warmUp} has run, and whether `fit` was tried ahead of time */
   const warmed = useRef(false);
   const fitTried = useRef(false);
@@ -382,24 +416,68 @@ export default function ContactScene() {
     return () => mq.removeEventListener("change", read);
   }, []);
 
-  // The fill, black, and cut like the rim: everything under the cut line
-  // fades out, over the band above it. The uniforms are this component's, so
-  // the frame loop writes them straight onto the compiled program.
+  // A point of the viewport against him as he was last drawn, triangle by
+  // triangle, so his waving hand counts and the gaps round him don't. Not
+  // R3F's events: those cast from the pose the camera holds between frames,
+  // which isn't the tunnel's. The group has that pose, so the ray is made in
+  // its space. Under a thousand triangles, so it is cheap enough to ask on
+  // every pointer move; his cached bounds are of some earlier pose, so they
+  // are taken off first.
+  useEffect(() => {
+    const raycaster = new THREE.Raycaster();
+    const { ray } = raycaster;
+
+    return publishFigureHit((x, y) => {
+      const group = root.current;
+      const mesh = skin.current;
+      if (!group?.visible || !figure.current?.visible || !mesh) return false;
+
+      const { width, height, tanHalf } = view.current;
+      ray.origin.setFromMatrixPosition(group.matrixWorld);
+      ray.direction
+        .set(
+          ((2 * x - width) / height) * tanHalf,
+          (1 - (2 * y) / height) * tanHalf,
+          -1,
+        )
+        .transformDirection(group.matrixWorld);
+
+      Object.assign(mesh, { boundingBox: null, boundingSphere: UNBOUNDED });
+      return raycaster.intersectObject(mesh, false).length > 0;
+    });
+  }, []);
+
+  // The fill, black or the wash's fluid (./swap), and cut like the rim:
+  // everything under the cut line fades out, over the band above it. The
+  // uniforms are this component's, so the frame loop writes them straight onto
+  // the compiled program.
   const fill = useMemo(() => {
     const material = new THREE.MeshBasicMaterial({
       color: 0x000000,
       transparent: true,
     });
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.uCutY = cutUniforms.uCutY;
-      shader.uniforms.uCutBand = cutUniforms.uCutBand;
-      shader.uniforms.uFade = cutUniforms.uFade;
+      Object.assign(shader.uniforms, fillUniforms);
       shader.fragmentShader =
-        "uniform float uCutY;\nuniform float uCutBand;\nuniform float uFade;\n" +
+        /* glsl */ `
+          uniform float uCutY;
+          uniform float uCutBand;
+          uniform float uFade;
+          uniform float uSwap;
+          uniform vec2 uScreen;
+          ${washWindowChunk}
+        ` +
         shader.fragmentShader.replace(
           "#include <dithering_fragment>",
-          "#include <dithering_fragment>\n" +
-            "gl_FragColor.a *= uFade * smoothstep(0.0, 1.0, (gl_FragCoord.y - uCutY) / uCutBand);",
+          /* glsl */ `
+            #include <dithering_fragment>
+            if (uSwap > 0.0) {
+              gl_FragColor.rgb = uSwap
+                * washAt(gl_FragCoord.xy / uScreen, uScreen.x / uScreen.y);
+            }
+            gl_FragColor.a *= uFade
+              * smoothstep(0.0, 1.0, (gl_FragCoord.y - uCutY) / uCutBand);
+          `,
         );
     };
     return material;
@@ -480,6 +558,7 @@ export default function ContactScene() {
     () => ({
       box: new THREE.Box3(),
       toFigure: new THREE.Matrix4(),
+      ink: new THREE.Color(),
     }),
     [],
   );
@@ -599,6 +678,15 @@ export default function ContactScene() {
     // world units per CSS pixel on the plane `depth` ahead
     const tanHalf = Math.tan((camera.fov * Math.PI) / 360);
     const perPx = (depth: number) => (2 * depth * tanHalf) / H;
+    view.current = { width: W, height: H, tanHalf };
+
+    // black on the fluid, white once the wash is black, in step with the copy
+    const ink = scratch.ink.setRGB(
+      swap.amount,
+      swap.amount,
+      swap.amount,
+      THREE.SRGBColorSpace,
+    );
 
     /* ---- the ring ----------------------------------------------------- */
 
@@ -617,6 +705,7 @@ export default function ContactScene() {
         b.scale.setScalar(((badgeSlot.width * k) / BADGE_SPAN) * grown);
         b.position.set(cx * k, (H / 2 - cy) * k, -BADGE_DEPTH);
         b.rotation.z = (1 - entry.ring) * RING_SPIN;
+        setInk(b, ink);
       }
     }
 
@@ -633,7 +722,10 @@ export default function ContactScene() {
 
         strip.scale.set(bandSlot.width * k, bandSlot.height * k, 1);
         strip.position.set(cx * k, (H / 2 - cy) * k, -BADGE_DEPTH);
-        if (bandMat.current) bandMat.current.opacity = under;
+        if (bandMat.current) {
+          bandMat.current.opacity = under;
+          bandMat.current.color.copy(ink);
+        }
 
         // the box's width in lines, and the run: a texture unit is one line,
         // so a growing offset slides the words left
@@ -659,7 +751,10 @@ export default function ContactScene() {
     const a = anim.current;
     // he fades with the water as the copy does; his rise is his entrance's
     const risen = entry.figure;
-    cutUniforms.uFade.value = under;
+    fillUniforms.uFade.value = under;
+    fillUniforms.uSwap.value = swap.amount;
+    fillUniforms.uTime.value = flight.fluidTime;
+    state.gl.getDrawingBufferSize(fillUniforms.uScreen.value);
     rimFade.current = under;
     f.visible = showFigure && a !== null && risen > 0.001 && under > 0.001;
     if (!f.visible || !figureSlot || !a) return;
@@ -743,8 +838,8 @@ export default function ContactScene() {
       cut.current.y = -1e6;
       cut.current.band = 1;
     }
-    cutUniforms.uCutY.value = cut.current.y;
-    cutUniforms.uCutBand.value = Math.max(1, cut.current.band);
+    fillUniforms.uCutY.value = cut.current.y;
+    fillUniforms.uCutBand.value = Math.max(1, cut.current.band);
   }, PRIORITY);
 
   return (

@@ -32,6 +32,7 @@ import {
   pointAtVisitor,
 } from "./contactSlots";
 import { useContactArrival } from "./arrival";
+import { overFigure, SWAP_SECONDS, toggleSwap, useSwap } from "./swap";
 
 /**
  * The contact section's composition: everything in it that is DOM, and the
@@ -39,7 +40,9 @@ import { useContactArrival } from "./arrival";
  *
  * The finale: the wash the tunnel ends in floods the whole section (it is the
  * Works scene's, behind), lightened and calmed behind the copy, which is set
- * on it in black, and everything else stays black and white.
+ * on it in black, and everything else stays black and white. A click on the
+ * figure trades the two: the fluid in him, the wash black, the copy white
+ * (./swap).
  *
  * - top right, "GET IN TOUCH": the hero name's block, solid caps and the
  *   stroked echoes (`TitleBlockSvg`, its own `TITLE_ECHOES`), in black;
@@ -154,7 +157,7 @@ const TITLE_ECHOES: Echo[] = [
 ];
 
 /** The intros' type: the form column's and the email column's. */
-const INTRO = "text-[max(16px,calc(18*var(--u)))] leading-[1.35] text-black";
+const INTRO = "text-[max(16px,calc(18*var(--u)))] leading-[1.35] text-ink";
 
 /* --------------------------------------------------------------------------
    Icons — drawn as the Works posters' are: square ends, view boxes close to
@@ -265,7 +268,7 @@ function CopyEmail({ email }: { email: string }) {
         onClick={onClick}
         aria-label={copied ? "Email copied" : "Copy email"}
         data-copied={copied || undefined}
-        className="group/copy relative -m-[0.25em] grid cursor-pointer place-items-center p-[0.25em] text-[max(19px,calc(30*var(--u)))] leading-none text-black outline-black focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="group/copy relative -m-[0.25em] grid cursor-pointer place-items-center p-[0.25em] text-[max(19px,calc(30*var(--u)))] leading-none text-ink outline-ink focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <LinkIcon
           className={`${icon} ${copied ? "scale-50 opacity-0" : "scale-100 opacity-100"}`}
@@ -277,7 +280,7 @@ function CopyEmail({ email }: { email: string }) {
         {/* the tip, over the icon; its tail is a turned square under it */}
         <span
           aria-hidden
-          className="pointer-events-none absolute bottom-[calc(100%+0.35em)] left-1/2 -translate-x-1/2 translate-y-1 bg-black px-[0.75em] py-[0.55em] text-[max(11px,calc(13*var(--u)))] leading-none tracking-[0.1em] whitespace-nowrap text-white uppercase opacity-0 transition-[opacity,translate] duration-200 group-hover/copy:translate-y-0 group-hover/copy:opacity-100 group-focus-visible/copy:translate-y-0 group-focus-visible/copy:opacity-100 group-data-copied/copy:translate-y-0 group-data-copied/copy:opacity-100 after:absolute after:top-full after:left-1/2 after:size-[0.6em] after:-translate-x-1/2 after:-translate-y-1/2 after:rotate-45 after:bg-black after:content-[''] motion-reduce:transition-none"
+          className="pointer-events-none absolute bottom-[calc(100%+0.35em)] left-1/2 -translate-x-1/2 translate-y-1 bg-ink px-[0.75em] py-[0.55em] text-[max(11px,calc(13*var(--u)))] leading-none tracking-[0.1em] whitespace-nowrap text-paper uppercase opacity-0 transition-[opacity,translate] duration-200 group-hover/copy:translate-y-0 group-hover/copy:opacity-100 group-focus-visible/copy:translate-y-0 group-focus-visible/copy:opacity-100 group-data-copied/copy:translate-y-0 group-data-copied/copy:opacity-100 after:absolute after:top-full after:left-1/2 after:size-[0.6em] after:-translate-x-1/2 after:-translate-y-1/2 after:rotate-45 after:bg-ink after:content-[''] motion-reduce:transition-none"
         >
           {copied ? "Copied!" : "Copy email"}
         </span>
@@ -298,12 +301,45 @@ function OutLink({ href, children }: { href: string; children: ReactNode }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="fly-button group/button inline-flex items-center gap-[0.4em] border-b border-transparent pb-[0.1em] text-[max(15px,calc(20*var(--u)))] leading-[1.2] text-black transition-colors duration-300 outline-black hover:border-black focus-visible:outline-2 focus-visible:outline-offset-4"
+      className="fly-button group/button inline-flex items-center gap-[0.4em] border-b border-transparent pb-[0.1em] text-[max(15px,calc(20*var(--u)))] leading-[1.2] text-ink transition-[border-color] duration-300 outline-ink hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-4"
     >
       {children}
       <Fly dir={[1, -1]} icon={ArrowUpRight} size="size-[0.6em]" />
       <span className="sr-only">(opens in a new tab)</span>
     </a>
+  );
+}
+
+/* --------------------------------------------------------------------------
+   The figure's button
+   -------------------------------------------------------------------------- */
+
+/**
+ * What takes the click on the figure (./swap), and what a keyboard reaches him
+ * by. It covers all the room he moves in, up to the form's column, and lets a
+ * pointer press it only where he is (`overFigure`): he is canvas, and his arms
+ * go well out of his box. A press from the keyboard has no place (`detail` 0)
+ * and always counts.
+ */
+function FigureButton({ swapped }: { swapped: boolean }) {
+  return (
+    <button
+      type="button"
+      data-figure-button=""
+      aria-label="Swap the colours of the figure and the background"
+      aria-pressed={swapped}
+      onPointerMove={(e) => {
+        // a finger has no cursor, and its moves are the page's scroll
+        if (e.pointerType === "touch") return;
+        e.currentTarget.style.cursor = overFigure(e.clientX, e.clientY)
+          ? "pointer"
+          : "";
+      }}
+      onClick={(e) => {
+        if (e.detail === 0 || overFigure(e.clientX, e.clientY)) toggleSwap();
+      }}
+      className="pointer-events-auto absolute inset-0 cursor-default outline-ink [-webkit-tap-highlight-color:transparent] focus-visible:outline-2 focus-visible:-outline-offset-8 lg:right-auto lg:w-[calc(670*var(--u))]"
+    />
   );
 }
 
@@ -336,6 +372,7 @@ export default function ContactContent({
   const stacked = useBlockLayout(TITLE_STACKED, []);
   const heroInkW = useHeroInkWidth();
   const lenis = useLenis();
+  const { swapped, turning } = useSwap();
 
   // Showing, both ways, and the entrance: see the header.
   useContactArrival(stageRef, {
@@ -415,6 +452,9 @@ export default function ContactContent({
   return (
     <div
       ref={stageRef}
+      data-swapped={swapped || undefined}
+      data-turning={turning || undefined}
+      style={{ "--swap-time": `${SWAP_SECONDS}s` } as CSSProperties}
       // Below `lg` a padded column. From `lg` up one screen, clipped, so the
       // figure's box can run on past its foot without growing the page.
       className="contact-stage relative flex flex-col gap-9 px-(--block-inset) pt-12 [--u:0.75px] lg:block lg:h-screen lg:overflow-clip lg:p-0"
@@ -444,7 +484,7 @@ export default function ContactContent({
             <TitleBlockSvg
               layout={title}
               lines={TITLE}
-              color="#000"
+              color="var(--ink)"
               masked
               className="hidden h-auto w-full overflow-visible md:block"
             />
@@ -457,7 +497,7 @@ export default function ContactContent({
             <TitleBlockSvg
               layout={stacked}
               lines={TITLE_STACKED}
-              color="#000"
+              color="var(--ink)"
               align="left"
               masked
               className="block h-auto w-full max-w-full overflow-visible md:hidden"
@@ -522,7 +562,7 @@ export default function ContactContent({
             >
               <a
                 href={`mailto:${EMAIL}`}
-                className="group/email text-[max(19px,calc(30*var(--u)))] leading-[1.15] break-all text-black outline-black focus-visible:outline-2 focus-visible:outline-offset-4"
+                className="group/email text-[max(19px,calc(30*var(--u)))] leading-[1.15] break-all text-ink outline-ink focus-visible:outline-2 focus-visible:outline-offset-4"
               >
                 {/* The nav's roll: two stacked underlined copies, the first
                   sliding out the bottom as the second drops in from the top.
@@ -590,7 +630,7 @@ export default function ContactContent({
               <a
                 href="#"
                 onClick={toTop}
-                className="fly-button group/button inline-flex items-center gap-[0.5em] border-b border-black pb-[0.2em] outline-black focus-visible:outline-2 focus-visible:outline-offset-4"
+                className="fly-button group/button inline-flex items-center gap-[0.5em] border-b border-ink pb-[0.2em] outline-ink focus-visible:outline-2 focus-visible:outline-offset-4"
               >
                 Back to top
                 <Fly dir={[0, -1]} icon={ArrowUp} size="size-[1em]" />
@@ -614,15 +654,20 @@ export default function ContactContent({
             ({@link FIG_LIFT}). The ring's box is in the right column, over
             the foot. */}
         <div
-          aria-hidden
           data-enter="figure"
           className="pointer-events-none relative h-[calc(var(--fig)*0.9)] w-full [--fig:min(118vw,32rem)] shrink-0 overflow-clip lg:contents"
         >
-          <div ref={publishCutSlot} className="absolute inset-0 lg:hidden" />
+          <div
+            ref={publishCutSlot}
+            aria-hidden
+            className="absolute inset-0 lg:hidden"
+          />
           <div
             ref={publishFigureSlot}
+            aria-hidden
             className="absolute top-[calc(var(--fig)*0.075)] left-[20%] h-[calc(var(--fig)*1.65)] w-[60%] lg:top-auto lg:bottom-[calc(-460*var(--u))] lg:left-[calc(220*var(--u))] lg:h-[calc(1190*var(--u))] lg:w-[calc(340*var(--u))] squarish:bottom-[calc(-460*var(--u)+var(--lift))]"
           />
+          <FigureButton swapped={swapped} />
         </div>
       </div>
     </div>

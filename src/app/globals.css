@@ -37,6 +37,28 @@
 }
 
 /*
+ * The contact copy's black, and the white set on it: `text-ink`, `bg-paper`
+ * and so on. Registered as colours so the pair can be turned over as a
+ * transition, which everything set in them follows — see `.contact-stage`.
+ */
+@property --ink {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #000;
+}
+
+@property --paper {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #fff;
+}
+
+@theme inline {
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+}
+
+/*
  * `lg` on a squarish screen, 3:2 or squarer (an iPad, or a tablet, in
  * landscape): the Contact frame then has a lot of height to spare over its
  * design, and moves the figure and the ring into it (Contact/ContactContent).
@@ -544,12 +566,34 @@ html.lenis-stopped {
   visibility: hidden;
 }
 
+/*
+ * Its ink turns over as the wash behind it goes black and the fluid goes into
+ * the figure: see src/slices/Contact/scene/swap.ts, whose tween runs over the
+ * same time on the same curve.
+ */
+.contact-stage {
+  transition:
+    --ink var(--swap-time) cubic-bezier(0.37, 0, 0.63, 1),
+    --paper var(--swap-time) cubic-bezier(0.37, 0, 0.63, 1);
+}
+
+.contact-stage[data-swapped] {
+  --ink: #fff;
+  --paper: #000;
+}
+
+/* what eases its own colours (the fields' rules, the send button) would start
+   over on every step of the ink, and only turn once the rest had */
+.contact-stage[data-turning] :is(a, button, .contact-field) {
+  transition-property: none;
+}
+
 /* an autofilled field keeps the page's ink and the wash behind it */
 .contact-field:-webkit-autofill,
 .contact-field:-webkit-autofill:hover,
 .contact-field:-webkit-autofill:focus {
-  -webkit-text-fill-color: #000;
-  caret-color: #000;
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
   transition: background-color 99999s;
 }
 
@@ -920,6 +964,11 @@ html:not([data-canvas]) [data-reveal="name"]:not([data-measured]) h1 {
 /* and the contact is black type for the colours the canvas has behind it */
 html:not([data-canvas]) #contact {
   background: #fff;
+}
+
+/* with no figure to click */
+html:not([data-canvas]) [data-figure-button] {
+  display: none;
 }
 
 /* an open work's name, which is otherwise the tunnel's own, flown onto this */

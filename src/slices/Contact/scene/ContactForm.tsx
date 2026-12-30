@@ -27,7 +27,9 @@ import {
  * and the one inside the hero's door (../../Hero/scene/DoorForm). The same
  * fields, rules and route; only the arrangement differs, by `layout`. Both are
  * set in black on the same fluid, and both size their type in `--u`, one pixel
- * of whichever frame they are in, so whoever mounts it has to set that.
+ * of whichever frame they are in, so whoever mounts it has to set that. The
+ * black is `ink` and the white on it `paper` (globals.css): the section's turn
+ * over when its wash goes black (./swap).
  */
 
 /** Where to write. Shown and linked as it is. */
@@ -35,14 +37,14 @@ export const EMAIL = "mu.gasparetto@gmail.com";
 
 /** The labels: small tracked caps, in black, matching the About section's. */
 export const LABEL =
-  "text-[max(11px,calc(14*var(--u)))] leading-[1.2] tracking-[0.1em] uppercase text-black";
+  "text-[max(11px,calc(14*var(--u)))] leading-[1.2] tracking-[0.1em] uppercase text-ink";
 
 /** The quiet sentence under a block or beside the button. */
 const NOTE = "text-[max(12px,calc(14*var(--u)))] leading-[1.4]";
 
 /** A field's own type: 16px at least, or iOS zooms the page on focus. */
 const INPUT =
-  "mt-[calc(6*var(--u))] block w-full min-w-0 rounded-none border-0 border-b border-black/55 bg-transparent py-[calc(10*var(--u))] text-[max(16px,calc(17*var(--u)))] leading-[1.4] text-black caret-black outline-none transition-[border-color,box-shadow] duration-300 focus:border-black focus:shadow-[inset_0_-1.5px_0_#000] [&:not(:placeholder-shown)]:border-black aria-invalid:border-b-2 aria-invalid:border-dashed aria-invalid:border-black aria-invalid:shadow-none";
+  "mt-[calc(6*var(--u))] block w-full min-w-0 rounded-none border-0 border-b border-ink/55 bg-transparent py-[calc(10*var(--u))] text-[max(16px,calc(17*var(--u)))] leading-[1.4] text-ink caret-ink outline-none transition-[border-color,box-shadow] duration-300 focus:border-ink focus:shadow-[inset_0_-1.5px_0_var(--ink)] [&:not(:placeholder-shown)]:border-ink aria-invalid:border-b-2 aria-invalid:border-dashed aria-invalid:border-ink aria-invalid:shadow-none";
 
 /* --------------------------------------------------------------------------
    Icons — drawn as the Works posters' are: square ends, view boxes close to
@@ -174,7 +176,7 @@ function Field({
       <label
         data-align={name}
         htmlFor={id}
-        className={`flex items-center ${LABEL} before:h-px before:w-0 before:bg-black before:transition-[width,margin] before:duration-300 before:content-[''] group-focus-within/field:before:mr-[10px] group-focus-within/field:before:w-[18px] motion-reduce:before:transition-none`}
+        className={`flex items-center ${LABEL} before:h-px before:w-0 before:bg-ink before:transition-[width,margin] before:duration-300 before:content-[''] group-focus-within/field:before:mr-[10px] group-focus-within/field:before:w-[18px] motion-reduce:before:transition-none`}
       >
         {label}
       </label>
@@ -204,11 +206,11 @@ function Field({
       <p
         id={errorId}
         aria-live="polite"
-        className={`${NOTE} absolute top-full right-0 left-0 mt-[max(4px,calc(6*var(--u)))] items-center gap-[0.6em] text-black ${error ? "flex" : "hidden"}`}
+        className={`${NOTE} absolute top-full right-0 left-0 mt-[max(4px,calc(6*var(--u)))] items-center gap-[0.6em] text-ink ${error ? "flex" : "hidden"}`}
       >
         <span
           aria-hidden
-          className="grid size-[1.35em] shrink-0 place-items-center rounded-full bg-black text-[0.8em] leading-none text-white"
+          className="grid size-[1.35em] shrink-0 place-items-center rounded-full bg-ink text-[0.8em] leading-none text-paper"
         >
           !
         </span>
@@ -398,26 +400,26 @@ export default function ContactForm({
         >
           <span
             aria-hidden
-            className="h-px w-[max(24px,calc(40*var(--u)))] shrink-0 bg-black"
+            className="h-px w-[max(24px,calc(40*var(--u)))] shrink-0 bg-ink"
           />
           <span>Message sent</span>
         </h3>
         <p
           ref={thanksRef}
           tabIndex={-1}
-          className="mt-[calc(28*var(--u))] font-display text-[max(26px,calc(46*var(--u)))] leading-none break-words text-black uppercase outline-none"
+          className="mt-[calc(28*var(--u))] font-display text-[max(26px,calc(46*var(--u)))] leading-none break-words text-ink uppercase outline-none"
         >
           {sender ? `Thanks, ${sender}!` : "Thanks!"}
         </p>
         <p
-          className={`mt-[calc(18*var(--u))] max-w-[34ch] text-[max(15px,calc(19*var(--u)))] leading-[1.45] text-black`}
+          className={`mt-[calc(18*var(--u))] max-w-[34ch] text-[max(15px,calc(19*var(--u)))] leading-[1.45] text-ink`}
         >
           Your message is on its way. I usually reply within 1–2 working days.
         </p>
         <button
           type="button"
           onClick={again}
-          className={`mt-[calc(26*var(--u))] cursor-pointer border-b border-black pb-1 ${LABEL} outline-black focus-visible:outline-2 focus-visible:outline-offset-4`}
+          className={`mt-[calc(26*var(--u))] cursor-pointer border-b border-ink pb-1 ${LABEL} outline-ink focus-visible:outline-2 focus-visible:outline-offset-4`}
         >
           Send another message
         </button>
@@ -494,10 +496,10 @@ export default function ContactForm({
             type="submit"
             disabled={sending}
             aria-busy={sending || undefined}
-            className={`inline-flex items-center justify-between gap-[max(20px,calc(30*var(--u)))] rounded-xs border py-[max(12px,calc(16*var(--u)))] pr-[max(18px,calc(24*var(--u)))] pl-[max(16px,calc(22*var(--u)))] text-[max(12px,calc(15*var(--u)))] leading-none tracking-[0.15em] whitespace-nowrap uppercase outline-black transition-[background-color,border-color,color] duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 ${
+            className={`inline-flex items-center justify-between gap-[max(20px,calc(30*var(--u)))] rounded-xs border py-[max(12px,calc(16*var(--u)))] pr-[max(18px,calc(24*var(--u)))] pl-[max(16px,calc(22*var(--u)))] text-[max(12px,calc(15*var(--u)))] leading-none tracking-[0.15em] whitespace-nowrap uppercase outline-ink transition-[background-color,border-color,color] duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 ${
               sending
-                ? "cursor-progress border-black/30 bg-transparent text-black/60"
-                : "fly-button group/button cursor-pointer border-black bg-black text-white"
+                ? "cursor-progress border-ink/30 bg-transparent text-ink/60"
+                : "fly-button group/button cursor-pointer border-ink bg-ink text-paper"
             }`}
           >
             <Roll>{sending ? "Sending" : "Send message"}</Roll>
@@ -514,18 +516,18 @@ export default function ContactForm({
               seen where the visitor is looking and the form keeps its
               height. The address is in the column to the left too. */}
           {status === "failed" ? (
-            <p role="alert" className={`${NOTE} min-w-0 flex-1 text-black`}>
+            <p role="alert" className={`${NOTE} min-w-0 flex-1 text-ink`}>
               That didn’t go through. Please try again, or{" "}
               <a
                 href={`mailto:${EMAIL}`}
-                className="underline underline-offset-2 outline-black focus-visible:outline-2"
+                className="underline underline-offset-2 outline-ink focus-visible:outline-2"
               >
                 email me
               </a>
               .
             </p>
           ) : (
-            <p className={`${NOTE} min-w-0 flex-1 text-black/72`}>
+            <p className={`${NOTE} min-w-0 flex-1 text-ink/72`}>
               I’ll only use your details to reply.
             </p>
           )}

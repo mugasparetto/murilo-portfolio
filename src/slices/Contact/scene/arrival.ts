@@ -12,6 +12,7 @@ import {
   contactUnder,
   setContactArrived,
 } from "./contactSlots";
+import { resetSwap } from "./swap";
 
 gsap.registerPlugin(useGSAP);
 
@@ -518,7 +519,10 @@ export function useContactArrival(
         // stage keeps no layer of its own once it is all there
         if ((under > 0) !== (shown > 0)) {
           if (under > 0) el.dataset.shown = "";
-          else delete el.dataset.shown;
+          else {
+            delete el.dataset.shown;
+            resetSwap();
+          }
           setContactArrived(under > 0);
           setWashCalmOn(under > 0);
         }
@@ -539,6 +543,7 @@ export function useContactArrival(
       el.style.opacity = "";
       delete el.dataset.shown;
       delete el.dataset.arrive;
+      resetSwap();
       setContactArrived(false);
       setWashCalmOn(false);
     };

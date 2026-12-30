@@ -18,6 +18,8 @@ export const flight = {
   progress: 0,
   /** 0 above the pool's surface, 1 under it */
   submersion: 0,
+  /** the pool's and the wash's fluid clock, in seconds */
+  fluidTime: 0,
   /** whether the section is on screen and holding the camera */
   active: false,
 };

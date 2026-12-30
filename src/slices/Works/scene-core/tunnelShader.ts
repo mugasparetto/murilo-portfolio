@@ -484,6 +484,9 @@ export const POOL = {
   washZoom: 1,
 };
 
+/** how much bigger than the screen the wash is each way, so no edge shows */
+export const WASH_OVERSCAN = 1.05;
+
 /**
  * The wash's calm patch, behind the contact's copy — see ../scene/washCalm.
  * Inside the box the fluid is pulled part of the way to its own grey and part
@@ -544,6 +547,7 @@ const FLUID_FRAG = /* glsl */ `
   uniform vec4 uCalm;
   uniform float uCalmAmt;
   uniform float uCalmSoft;
+  uniform float uDark;
   #ifdef STIR
   uniform sampler2D iFluid;
   uniform float uDistortionAmount;
@@ -558,7 +562,7 @@ const FLUID_FRAG = /* glsl */ `
     #ifdef STIR
     p += texture2D(iFluid, vUv).xy * (0.5 * uDistortionAmount);
     #endif
-    vec3 col = doorPattern(p, uTime);
+    vec3 col = uDark < 1.0 ? doorPattern(p, uTime) : vec3(0.0);
 
     // the calm patch (see CALM): uCalm is its box in vUv, x0 y0 x1 y1, and
     // the feather is the same on screen both ways
@@ -575,12 +579,45 @@ const FLUID_FRAG = /* glsl */ `
       );
     }
 
+    // gone to black, its fluid in the contact's figure: see washWindowChunk
+    col *= 1.0 - uDark;
+
     float a = uFade * mix(1.0, 1.0 - smoothstep(0.40, 0.50, length(uv)), uRim);
     #ifdef FOG
     ${FADE_FACTOR}
     a *= fade;
     #endif
     gl_FragColor = vec4(col, a);
+  }
+`;
+
+/** The door's palette and dials, as {@link doorPatternChunk} takes them. */
+export function doorPatternUniforms() {
+  return {
+    uSeed: { value: 0 },
+    uColor1: { value: hexToLinearVec3(defaultParams.color1) },
+    uColor2: { value: hexToLinearVec3(defaultParams.color2) },
+    uColor3: { value: hexToLinearVec3(defaultParams.color3) },
+    uColor4: { value: hexToLinearVec3(defaultParams.color4) },
+    uColorIntensity: { value: defaultParams.colorIntensity },
+    uSoftness: { value: defaultParams.softness },
+  };
+}
+
+/**
+ * The wash's picture at a point of the screen (0..1, y up), for something in
+ * front of it to be drawn as a window onto it: the contact's figure, once it
+ * has traded places with the wash (../../Contact/scene/swap). The same pattern
+ * at the same scale, so what shows in him is what was behind him. Give
+ * `uTime` the wash's own clock, `flight.fluidTime`.
+ */
+export const washWindowChunk = /* glsl */ `
+  uniform float uTime;
+  ${doorPatternChunk}
+
+  vec3 washAt(vec2 at, float aspect) {
+    vec2 uv = (at - 0.5) / ${glslFloat(WASH_OVERSCAN)} * vec2(aspect, 1.0);
+    return doorPattern(uv * 2.0 / ${glslFloat(POOL.washZoom)}, uTime);
   }
 `;
 
@@ -610,15 +647,10 @@ export function makeFluidMaterial({ rim, zoom, fog, stir }: FluidOptions) {
       uCalm: { value: new THREE.Vector4(0, 0, 0, 0) },
       uCalmAmt: { value: 0 },
       uCalmSoft: { value: CALM.soft },
+      uDark: { value: 0 },
       iFluid: { value: null as THREE.Texture | null },
       uDistortionAmount: { value: defaultParams.distortionAmount },
-      uSeed: { value: 0 },
-      uColor1: { value: hexToLinearVec3(defaultParams.color1) },
-      uColor2: { value: hexToLinearVec3(defaultParams.color2) },
-      uColor3: { value: hexToLinearVec3(defaultParams.color3) },
-      uColor4: { value: hexToLinearVec3(defaultParams.color4) },
-      uColorIntensity: { value: defaultParams.colorIntensity },
-      uSoftness: { value: defaultParams.softness },
+      ...doorPatternUniforms(),
       uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
       uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
     },
