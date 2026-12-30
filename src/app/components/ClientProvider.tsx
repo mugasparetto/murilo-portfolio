@@ -58,10 +58,11 @@ export default function ClientProvider({
     <ReactLenis
       root
       options={{
-        lerp: 0.07,
+        lerp: 0.08,
         smoothWheel: true,
         autoRaf: false,
         syncTouch: true,
+        touchInertiaExponent: 1.9,
       }}
     >
       <SceneRegistryProvider>

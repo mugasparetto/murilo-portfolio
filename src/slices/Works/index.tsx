@@ -116,8 +116,8 @@ const Works: FC<WorksProps> = ({ slice }) => {
    * tunnel takes more page, exactly as much more as it added.
    */
   //
-  // Longer below `lg`, where the flight holds the page's pace over the throat —
-  // see ./scene/flightPace.
+  // Another figure below `lg`, where the flight holds a slower pace over the
+  // throat and a quicker one along the gallery — see ./scene/flightPace.
   const compact = useCompactFlight();
   const heightVh = useMemo(
     () => worksSectionVh(count, compact),

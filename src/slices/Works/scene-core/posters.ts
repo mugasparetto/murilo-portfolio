@@ -21,7 +21,7 @@
  *
  * The section's height follows all of it: move a poster further down the
  * tunnel, or space them out, and the page grows to fly the extra cells at
- * {@link POSTERS.vhPerCell}.
+ * {@link POSTERS.vhPerCell}, or {@link POSTERS.vhPerCellCompact} below `lg`.
  *
  * ── What the camera can see ───────────────────────────────────────────────
  *
@@ -96,10 +96,16 @@ export const POSTERS = {
   /** empty cells along the tunnel between one wall poster and the next */
   gap: 8,
   /**
-   * Scroll per cell along the gallery, in vh. The speed of the whole
-   * stretch: 6 flies a poster and its gap (18 cells) in 108vh.
+   * Scroll per cell along the gallery, in vh, from `lg` up. The speed of the
+   * whole stretch: 6 flies a poster and its gap (18 cells) in 108vh.
    */
   vhPerCell: 6,
+  /**
+   * The same below `lg`, where a swipe moves the page less than a wheel does.
+   * Lower is faster. The opening before the gallery has its own dial there:
+   * `THROAT_PACE` in ./presets.
+   */
+  vhPerCellCompact: 3,
   /**
    * How far ahead of the camera a wall poster is when it counts as presented,
    * in cells to its middle: its name takes the middle of the tunnel, its HUD
@@ -131,8 +137,9 @@ export const POSTERS = {
  * Below `lg`, where a wall poster is a sliver at the edge of an upright
  * screen: one poster per work, its first picture, laid on the floor down the
  * middle and in colour, in place of the wall poster and the second picture.
- * The works are presented at the same moments (see `view`), so the flight, the
- * names and the HUD are the same on every screen.
+ * The works are presented at the same places along the tunnel (see `view`), so
+ * the names and the HUD go by the same posters on every screen. Only the scroll
+ * between them differs (see {@link POSTERS.vhPerCellCompact}).
  */
 export const FLOOR_POSTERS = {
   /** cells along the tunnel — the picture's height, as it is seen */

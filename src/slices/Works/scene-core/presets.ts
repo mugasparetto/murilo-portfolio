@@ -283,8 +283,12 @@ export function wallColumnCount() {
  *
  * A preset may hand back more card slots than it was asked for: one that
  * cannot grow keeps its own count. {@link tunnelPath} takes the spare ones off.
+ *
+ * `compact` is below `lg`. A preset may fly at another pace there, but its
+ * lengths have to stay the same: {@link posterMoments} and the wall title read
+ * the wide path on every screen.
  */
-export type TunnelPreset = (count: number) => TunnelSegment[];
+export type TunnelPreset = (count: number, compact: boolean) => TunnelSegment[];
 
 /**
  * How every preset opens: fall down the flat wall the About section shares,
@@ -763,7 +767,7 @@ function hang(
   return out;
 }
 
-export const GALLERY: TunnelPreset = (count) => {
+export const GALLERY: TunnelPreset = (count, compact) => {
   const places = posterLayout(count, RADIAL);
 
   // The rings are marched a cell at a time from the spine's start, which is a
@@ -785,7 +789,8 @@ export const GALLERY: TunnelPreset = (count) => {
     .reduce((m, p) => Math.max(m, p.to), POSTERS.start);
   const run = Math.max(10 * GRID_CELL, cellAt(last + POSTERS.after) - curlEnd);
 
-  const pace = POSTERS.vhPerCell / (GRID_CELL * TUNNEL.vhPerUnit);
+  const vhPerCell = compact ? POSTERS.vhPerCellCompact : POSTERS.vhPerCell;
+  const pace = vhPerCell / (GRID_CELL * TUNNEL.vhPerUnit);
   const inRun = Math.min(EASE_IN_CELLS * GRID_CELL, run / 3);
   const outRun = Math.min(POSTERS.after * GRID_CELL, run / 3);
 
@@ -973,7 +978,9 @@ export function worksOverlapVh() {
 function segmentsFor(count: number, compact: boolean) {
   let k = 0;
 
-  return TUNNEL_PRESETS[SELECTED_PRESET](Math.max(1, count)).map((seg) => {
+  const segments = TUNNEL_PRESETS[SELECTED_PRESET](Math.max(1, count), compact);
+
+  return segments.map((seg) => {
     // by label: some presets hand back copies of it (see `hang`)
     if (compact && seg.label === PLUNGE.label) {
       return { ...seg, run: PLUNGE_RUN_COMPACT };
@@ -1242,11 +1249,11 @@ function sampled(xs: Float64Array, ys: Float64Array, v: number) {
  * the wall title shot up past type that was barely moving.
  *
  * So below `lg` the launch has a second stage. From the exit's speed it eases
- * up across the flat wall to *the page's* speed, measured on the crown, holds
- * that over the throat until the title has gone off the top, and only then
- * eases up to the flight's own pace. The scroll the hold spends comes out of
- * the page, as the first stage's does: everything past the throat still runs
- * at exactly the pace it was authored at.
+ * up across the flat wall to {@link THROAT_PACE}, a speed near the page's own
+ * and measured on the crown, holds that over the throat until the title has
+ * gone off the top, and only then eases up to the flight's own pace. The
+ * scroll the hold spends comes out of the page, as the first stage's does:
+ * everything past the throat still runs at exactly the pace it was authored at.
  *
  * On the crown rather than the spine because the crown is what is on screen,
  * and the throat's bend puts it on the inside of the turn — a stretch of spine
@@ -1254,8 +1261,12 @@ function sampled(xs: Float64Array, ys: Float64Array, v: number) {
  * speed up and slow down over the bend; on the crown it is steady.
  */
 
-/** the hold's speed on the crown, in screens per screen of scroll */
-const THROAT_PACE = 1;
+/**
+ * The hold's speed on the crown, in screens per screen of scroll. At 1 the
+ * title rises exactly with the About column; higher gets through the opening
+ * in less scroll, with the title outrunning the column by that much.
+ */
+const THROAT_PACE = 1.25;
 
 /**
  * Crown arc past the curl over which the pace is held — the wall title's
