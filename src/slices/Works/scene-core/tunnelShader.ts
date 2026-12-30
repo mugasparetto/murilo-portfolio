@@ -46,6 +46,115 @@ const FADE_FACTOR = /* glsl */ `
   float fade = 1.0 - smoothstep(uFogNear, uFogFar, vDepth);
 `;
 
+/** a number as a GLSL float literal */
+const glslFloat = (n: number) => n.toFixed(4);
+
+/* ==========================================================================
+   The pool's light on the walls
+   ========================================================================== */
+
+/**
+ * The pool mirrored on the walls round it, as the hero's door is on the steps
+ * and the ground (Hero/scene-core/reflectionShader), and made the same way.
+ * The pool's own picture is drawn once a frame into a small texture (see
+ * `poolImage` in ./resources), and the walls read that: a point some way up
+ * the tube from the water shows the picture as far in from its rim, blurred
+ * more the further it has travelled, and fading out.
+ *
+ * On the wall and on its lines both. The lines are drawn over the wall, not
+ * added to it, so a wall lit on its own would have them cut out of it dark.
+ */
+export const POOL_REFLECTION = {
+  /** how bright it is at the water's edge, as a share of the pool */
+  strength: 0.22,
+  /**
+   * How far up the tube it goes, in tube radii: where the middle of the pool's
+   * picture lands, and the light is out. The plunge before the pool is 2.55
+   * long, and the last poster ends where it starts, so any further and the
+   * light would stop at that poster's edge.
+   */
+  reach: 2.2,
+  /** glossy blur, 0 a clean mirror; the door's is 1 */
+  roughness: 1,
+};
+
+/** the disc's radius over the tube's: enough to be past the wall's facets */
+export const POOL_OVERLAP = 1.06;
+
+/** the picture's size, in texels: see `poolImage` in ./resources */
+export const POOL_IMAGE_SIZE = 256;
+
+/** Shared by the wall and its lines: one write reaches both. */
+export type PoolLight = {
+  /** the pool's picture, over the disc's own uv */
+  uPoolImage: THREE.IUniform<THREE.Texture>;
+  /**
+   * From the tunnel's space into the pool's: the water at z = 0, the camera
+   * coming from +z, and the tube's radius as 1.
+   */
+  uPoolSpace: THREE.IUniform<THREE.Matrix4>;
+};
+
+const POOL_LIGHT_VERT_HEAD = /* glsl */ `
+  #ifdef POOL_LIGHT
+  uniform mat4 uPoolSpace;
+  varying vec3 vPool;
+  #endif
+`;
+
+const POOL_LIGHT_VERT = /* glsl */ `
+  #ifdef POOL_LIGHT
+  vPool = (uPoolSpace * vec4(position, 1.0)).xyz;
+  #endif
+`;
+
+/**
+ * `poolLight()` is what the pool puts on the surface here, linear, before the
+ * tunnel's fade; black without the define.
+ *
+ * The same on both sides of the water: the disc is feathered at its rim, and
+ * the wall behind it shows through there, so the light runs on under the edge
+ * instead of stopping at a dark ring.
+ */
+const POOL_LIGHT_FRAG = /* glsl */ `
+  #ifdef POOL_LIGHT
+  uniform sampler2D uPoolImage;
+  varying vec3 vPool;
+
+  // the picture at a point of the pool, whose rim is 1 from its middle
+  vec3 poolPicture(vec2 at, float lod) {
+    return textureLod(uPoolImage, 0.5 + at * ${glslFloat(0.5 / POOL_OVERLAP)}, lod).rgb;
+  }
+  #endif
+
+  vec3 poolLight() {
+    #ifdef POOL_LIGHT
+    // 0 at the water, 1 where the middle of the picture lands
+    float k = abs(vPool.z) / ${glslFloat(POOL_REFLECTION.reach)};
+    if (k >= 1.0) return vec3(0.0);
+
+    vec2 dir = normalize(vPool.xy);
+    vec2 at = dir * (1.0 - k);
+
+    // The door's blur: mostly along the tube, a third as far round it. Its
+    // three taps are not enough here, where the wall fills the screen and each
+    // would show as a ghost of its own. So these are five, and each reads the
+    // picture blurred already, by about the gap to the next.
+    float blur = ${glslFloat(POOL_REFLECTION.roughness)} * (0.08 + k) * 0.5;
+    vec2 tap = (dir + vec2(-dir.y, dir.x) * 0.35) * (blur * 0.5);
+    float lod = log2(max(blur * ${glslFloat((0.25 * POOL_IMAGE_SIZE) / POOL_OVERLAP)}, 1.0));
+    vec3 col = poolPicture(at, lod) * 0.3
+             + (poolPicture(at + tap, lod) + poolPicture(at - tap, lod)) * 0.23
+             + (poolPicture(at + 2.0 * tap, lod) + poolPicture(at - 2.0 * tap, lod)) * 0.12;
+
+    float fall = 1.0 - smoothstep(0.0, 1.0, k);
+    return col * (fall * fall * ${glslFloat(POOL_REFLECTION.strength)});
+    #else
+    return vec3(0.0);
+    #endif
+  }
+`;
+
 /* ==========================================================================
    The wireframe
    ========================================================================== */
@@ -53,11 +162,13 @@ const FADE_FACTOR = /* glsl */ `
 const GRID_VERT = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
+  ${POOL_LIGHT_VERT_HEAD}
   varying vec3 vColor;
   varying vec3 vView;
   varying vec3 vNormal;
 
   void main() {
+    ${POOL_LIGHT_VERT}
     vColor = color;
     // for the hover spotlight: where the line is, and which way the wall
     // faces there — see ./geometry
@@ -79,6 +190,9 @@ const GRID_VERT = /* glsl */ `
  * way a one-pixel line can glow. Where it lands is the cursor's ray meeting
  * the wall's tangent plane at the line, so it lies on the tube as it curves
  * away; and it goes into the distance through the same alpha.
+ *
+ * The pool's light is added as the wall behind has it, its fade included, so a
+ * half-faded line over the wall comes out exactly as lit as the wall.
  */
 const GRID_FRAG = /* glsl */ `
   ${FADE_UNIFORMS}
@@ -89,17 +203,21 @@ const GRID_FRAG = /* glsl */ `
   varying vec3 vView;
   varying vec3 vNormal;
   ${gridSpotChunk}
+  ${POOL_LIGHT_FRAG}
 
   void main() {
     ${FADE_FACTOR}
     vec3 col = vColor + uSpotColor * (uSpotGain * gridSpot(vView, vNormal));
+    col += poolLight() * fade;
     gl_FragColor = vec4(col, uOpacity * fade);
   }
 `;
 
-export function makeGridMaterial() {
+export function makeGridMaterial(pool: PoolLight | null) {
   return new THREE.ShaderMaterial({
+    defines: pool ? { POOL_LIGHT: "" } : {},
     uniforms: {
+      ...pool,
       uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
       uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
       // 1, so that a line's rendered value over black *is* its vertex colour —
@@ -133,8 +251,10 @@ export function makeGridMaterial() {
 const SHELL_VERT = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
+  ${POOL_LIGHT_VERT_HEAD}
 
   void main() {
+    ${POOL_LIGHT_VERT}
     ${FADE_VERTEX}
   }
 `;
@@ -143,26 +263,30 @@ const SHELL_FRAG = /* glsl */ `
   ${FADE_UNIFORMS}
   ${FADE_VARYING}
   uniform vec3 uColor;
+  ${POOL_LIGHT_FRAG}
 
   void main() {
     ${FADE_FACTOR}
-    gl_FragColor = vec4(uColor * fade, 1.0);
+    gl_FragColor = vec4((uColor + poolLight()) * fade, 1.0);
   }
 `;
 
 /**
  * A solid shell just behind the wireframe, near the background colour.
  *
- * You never see it. It fills the depth buffer, which is what stops the grid
+ * You only see it by the pool, whose light it catches (see
+ * {@link POOL_REFLECTION}). It fills the depth buffer, which is what stops the grid
  * being an X-ray of the whole flight at once — without it every ring of every
  * turn behind the wall is drawn over the one in front. Offset in depth rather
  * than in space, because the surface is seen from both sides over the course of
  * the scroll and a shell pushed outward would be inside the tube for half of
  * it.
  */
-export function makeShellMaterial() {
+export function makeShellMaterial(pool: PoolLight | null) {
   return new THREE.ShaderMaterial({
+    defines: pool ? { POOL_LIGHT: "" } : {},
     uniforms: {
+      ...pool,
       uFogNear: { value: TUNNEL.fogNear * TUNNEL.scale },
       uFogFar: { value: TUNNEL.fogFar * TUNNEL.scale },
       uColor: { value: new THREE.Color(TUNNEL.colorShell) },
@@ -384,9 +508,6 @@ export const CALM = {
   typingPace: 0.18,
 };
 
-/** a number as a GLSL float literal */
-const glslFloat = (n: number) => n.toFixed(4);
-
 /**
  * The pool, in the hero door's material: the same pattern, palette and
  * intensity (`doorPattern` in app/components/fluidShader), so the tunnel ends
@@ -507,6 +628,28 @@ export function makeFluidMaterial({ rim, zoom, fog, stir }: FluidOptions) {
     transparent: true,
     side: THREE.DoubleSide,
   });
+}
+
+/**
+ * The disc's picture with nothing round it, for the walls to mirror: no rim
+ * and no distance, on the disc's own uniform objects, so its clock and the
+ * pointer's fluid are the ones it is drawn with this frame.
+ *
+ * The fade is pushed out of reach rather than left out. The program is the
+ * disc's own that way, already linked with the tunnel (see <Warmup />), and
+ * not one more to wait for the first time the pool comes in sight.
+ */
+export function makePoolImageMaterial(poolMat: THREE.ShaderMaterial) {
+  const mat = makeFluidMaterial({ rim: 0, zoom: 1, fog: true, stir: true });
+  mat.uniforms = {
+    ...poolMat.uniforms,
+    uRim: { value: 0 },
+    uFogNear: { value: 1e6 },
+    uFogFar: { value: 2e6 },
+  };
+  mat.depthTest = false;
+  mat.depthWrite = false;
+  return mat;
 }
 
 /* ==========================================================================

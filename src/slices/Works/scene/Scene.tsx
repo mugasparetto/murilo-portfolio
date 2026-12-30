@@ -26,7 +26,7 @@ import {
   worksSectionVh,
 } from "../scene-core/presets";
 import { tunnelResources } from "../scene-core/resources";
-import { CALM } from "../scene-core/tunnelShader";
+import { CALM, POOL_REFLECTION } from "../scene-core/tunnelShader";
 import { flight } from "./flight";
 import { useCompactFlight } from "./flightPace";
 import HudDriver from "./HudDriver";
@@ -385,6 +385,17 @@ export default function Scene({
 
       submersion = submersionAt(dPool, scale);
       live.washMat.uniforms.uFade.value = submersion;
+
+      // The pool's picture, for the walls to mirror: from when the first of
+      // them it lights comes out of the fog until the wash hides them all.
+      // The clock is set above, and the pointer's field was at 0, so it is the
+      // picture the disc is drawn with this frame.
+      const lit = POOL_REFLECTION.reach * fr.tube;
+      if (live.poolImage && dPool < reach + lit && submersion < WASH_FULL) {
+        gl.setRenderTarget(live.poolImage.target);
+        gl.render(live.poolImage.scene, live.poolImage.camera);
+        gl.setRenderTarget(null);
+      }
 
       // The disc itself needs nothing here: it is always all there, and the
       // tunnel's fog takes it into the distance — see `FOG` in

@@ -12,9 +12,13 @@ import {
   makeFluidMaterial,
   makeGridMaterial,
   makePaperMaterial,
+  makePoolImageMaterial,
   makePosterMaterial,
   makeShellMaterial,
   POOL,
+  POOL_IMAGE_SIZE,
+  POOL_OVERLAP,
+  type PoolLight,
 } from "./tunnelShader";
 
 /**
@@ -64,6 +68,17 @@ export type TunnelResources = {
   } | null;
 
   /**
+   * The pool's picture for the walls to mirror (`POOL_REFLECTION` in
+   * ./tunnelShader): ../scene/Scene draws `scene` into `target` once a frame
+   * while the pool is in sight. Null with no pool.
+   */
+  poolImage: {
+    target: THREE.WebGLRenderTarget;
+    scene: THREE.Scene;
+    camera: THREE.Camera;
+  } | null;
+
+  /**
    * The posters, as one group for <Scene /> to hang in the tunnel. Drawn with
    * the rest of it, so they go through the post chain like everything else —
    * see ../scene/Posters.
@@ -99,6 +114,36 @@ export function posterOnScreen(patch: PosterPatch, compact: boolean) {
 }
 
 /**
+ * The pool's picture, blurred copies of it included: they are its mipmaps, and
+ * the walls read nothing sharper than about the second. So it is drawn finer
+ * than the door's own image (Hero/scene-core/doorImage), whose texels showed as
+ * steps in the pattern's thin streaks with a wall this near the camera.
+ */
+function makePoolImage(poolMat: THREE.ShaderMaterial) {
+  const target = new THREE.WebGLRenderTarget(POOL_IMAGE_SIZE, POOL_IMAGE_SIZE, {
+    // the palette runs past 1, which 8 bits would clip
+    type: THREE.HalfFloatType,
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+  });
+
+  const pane = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    makePoolImageMaterial(poolMat),
+  );
+  pane.frustumCulled = false;
+  const scene = new THREE.Scene();
+  scene.add(pane);
+
+  return {
+    target,
+    scene,
+    camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+  };
+}
+
+/**
  * Keyed by work count, column count and side of `lg`, the things that can
  * differ (the path is longer below `lg` — see `PLUNGE_RUN_COMPACT` in
  * ./presets). One entry per side in practice: the column count is fixed, and
@@ -127,6 +172,8 @@ export function tunnelResources(
   }
 
   let poolFrame: TunnelResources["poolFrame"] = null;
+  /** into the pool's own space, for its light on the walls */
+  const poolSpace = new THREE.Matrix4();
 
   if (path.pool != null) {
     const fr = makeFrame();
@@ -136,8 +183,11 @@ export function tunnelResources(
       position: fr.pos.clone(),
       // the disc's local +Z is the tunnel's -T, so this faces you
       quaternion: fr.quat.clone(),
-      radius: fr.tube * 1.06,
+      radius: fr.tube * POOL_OVERLAP,
     };
+    poolSpace
+      .compose(fr.pos, fr.quat, new THREE.Vector3().setScalar(fr.tube))
+      .invert();
   }
 
   // Both in the hero door's material — see `makeFluidMaterial`.
@@ -159,7 +209,13 @@ export function tunnelResources(
   washMat.depthTest = false;
   washMat.depthWrite = false;
 
-  const shellMat = makeShellMaterial();
+  const poolImage = poolFrame ? makePoolImage(poolMat) : null;
+  const poolLight: PoolLight | null = poolImage && {
+    uPoolImage: { value: poolImage.target.texture },
+    uPoolSpace: { value: poolSpace },
+  };
+
+  const shellMat = makeShellMaterial(poolLight);
 
   // The shell is opaque, so it has filled the depth buffer before any of
   // these is drawn: a poster round a corner or behind the curl is hidden by
@@ -208,11 +264,12 @@ export function tunnelResources(
   const resources: TunnelResources = {
     path,
     build,
-    gridMat: makeGridMaterial(),
+    gridMat: makeGridMaterial(poolLight),
     shellMat,
     poolMat,
     washMat,
     poolFrame,
+    poolImage,
     posterGroup,
     posterMats,
     posterMeshes,

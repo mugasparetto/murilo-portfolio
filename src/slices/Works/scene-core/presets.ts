@@ -160,7 +160,7 @@ export const TUNNEL = {
    */
   colorBase: 0xffffff,
   colorHot: 0xffffff,
-  /** the shell just behind the wireframe — near the background, never seen */
+  /** the shell just behind the wireframe: the background, but where the pool lights it */
   colorShell: 0x000000,
 
   /**
