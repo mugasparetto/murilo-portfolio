@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 
+import { intro, onCue } from "@/app/loading/intro";
+
 import { GLASS } from "./scene/Headline";
 import { useDoorForm } from "./scene/doorStretch";
 import { blockInset } from "./scene/Name";
@@ -9,7 +11,10 @@ import { blockInset } from "./scene/Name";
 /** how far the page has to move before the cue counts as heard, in px */
 const DISMISS_AT = 40;
 
-/** held back on first paint so it arrives after the name and headline */
+/**
+ * Held back on first paint so it arrives after the name and headline. Only
+ * where the page has no intro; the intro says when, where there is one.
+ */
 const ENTER_DELAY = 1200;
 
 /** how many chevrons go round: the loop in globals.css is cut for three */
@@ -62,14 +67,18 @@ export default function ScrollCue() {
 
     // a reload partway down the page keeps it hidden from the start, rather
     // than fading it in over the About section
-    const timer = window.setTimeout(() => {
+    const enter = () => {
       ready = true;
       update();
-    }, ENTER_DELAY);
+    };
+    const skipped = intro.mode !== "hero";
+    const timer = skipped ? window.setTimeout(enter, ENTER_DELAY) : 0;
+    const offCue = skipped ? () => {} : onCue(enter);
 
     window.addEventListener("scroll", update, { passive: true });
     return () => {
       window.clearTimeout(timer);
+      offCue();
       window.removeEventListener("scroll", update);
     };
   }, []);
@@ -92,11 +101,15 @@ export default function ScrollCue() {
       {/* the terrain's grid runs right through this corner, so it gets the
           headline's glass. It reaches the screen's edge on the right */}
       <div
+        data-intro-paint-too=""
         className={`absolute -inset-y-6 -left-15 -right-(--cue-right) ${GLASS} ${fade}`}
         style={glassMask}
       />
 
-      <div className={`relative flex h-full items-center gap-3 ${fade}`}>
+      <div
+        data-intro-paint-too=""
+        className={`relative flex h-full items-center gap-3 ${fade}`}
+      >
         {/* on two lines between md and lg, where one would run under the nav:
             it's centred by then, and a portrait tablet leaves little beside it */}
         <span className="text-[0.625rem] tracking-[0.2em] text-white/80 uppercase md:text-xs md:max-lg:text-right md:max-lg:leading-3.5">

@@ -1,7 +1,14 @@
 "use client";
 
 import * as THREE from "three";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type Ref,
+} from "react";
 import { useThree } from "@react-three/fiber";
 
 import { SMOOTH_NORMAL, bakeSmoothNormals } from "@/app/helpers/smoothNormals";
@@ -156,6 +163,8 @@ type Props = {
    * pass.
    */
   cut?: { readonly current: { readonly y: number; readonly band: number } };
+  /** the group the hull hangs in, its only child */
+  ref?: Ref<THREE.Group>;
 };
 
 /**
@@ -171,8 +180,10 @@ export default function HullOutline({
   recede = 0,
   fade,
   cut,
+  ref: groupRef,
 }: Props) {
   const ref = useRef<THREE.Group>(null);
+  useImperativeHandle(groupRef, () => ref.current!, []);
 
   const width = useThree((s) => s.size.width);
   const height = useThree((s) => s.size.height);

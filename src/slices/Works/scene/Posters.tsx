@@ -6,8 +6,10 @@ import { useFrame, useThree } from "@react-three/fiber";
 
 import { setPageCursor } from "@/app/helpers/cursor";
 import { INTERACTIVE } from "@/app/helpers/press";
+import { afterLoad, intro } from "@/app/loading/intro";
+import { report } from "@/app/loading/loadProgress";
 
-import { posterSpans, TUNNEL } from "../scene-core/presets";
+import { flightDistance, posterSpans, TUNNEL } from "../scene-core/presets";
 import { posterOnScreen, tunnelResources } from "../scene-core/resources";
 import { flight } from "./flight";
 import { useCompactFlight } from "./flightPace";
@@ -17,8 +19,9 @@ import {
   posterTitle,
   posterView,
 } from "./posterDom";
-import { paper, useDetail } from "./workDetail";
+import { opening, paper, useDetail } from "./workDetail";
 import type { WorkImages } from "./works";
+import { worksProgress } from "./worksScroll";
 
 /**
  * The works, as posters on the tunnel's wall.
@@ -130,6 +133,24 @@ function loadTexture(url: string, anisotropy: number) {
   return next;
 }
 
+/**
+ * The work a page that opens down the tunnel opens on, whose pictures its count
+ * waits for: the one at its address, or the one that was up where the browser
+ * is putting it back. -1 for a page that opens anywhere else.
+ */
+function openingWork(count: number, compact: boolean) {
+  if (intro.mode !== "tunnel" || intro.phase !== "load") return -1;
+  if (opening.work >= 0) return opening.work;
+  if (intro.at !== "tunnel" || count === 0) return -1;
+
+  const t = Math.min(1, Math.max(0, worksProgress(intro.y)));
+  const s = flightDistance(count, t, compact);
+  const spans = posterSpans(count);
+  let work = 0;
+  while (work < count - 1 && s >= spans[work + 1]) work++;
+  return work;
+}
+
 /** `out` set to the crop that fills a poster of `aspect` with the image */
 export function cover(
   image: { width: number; height: number },
@@ -223,16 +244,15 @@ export default function Posters({
     let alive = true;
     const anisotropy = gl.capabilities.getMaxAnisotropy();
 
-    live.posterMats.forEach((mat, i) => {
+    const hang = (i: number) => {
+      const mat = live.posterMats[i];
       const patch = live.build.patches[i];
-      // only what this screen hangs — a phone never fetches the walls'
-      if (!posterOnScreen(patch, compact)) return;
       const pics = images[patch.work];
       // a work without a picture for this poster hangs its first again
       const url = pics?.[patch.image] ?? pics?.[0];
       if (!url) return;
 
-      loadTexture(url, anisotropy).then(
+      return loadTexture(url, anisotropy).then(
         (tex) => {
           if (!alive) return;
 
@@ -246,6 +266,28 @@ export default function Posters({
         },
         () => {},
       );
+    };
+
+    // only what this screen hangs — a phone never fetches the walls'
+    const all = live.build.patches
+      .map((_, i) => i)
+      .filter((i) => posterOnScreen(live.build.patches[i], compact));
+
+    // The work the page opens on first, and the count waits for it. The rest
+    // after it, or after the hero where that is what the page opens on.
+    const work = openingWork(count, compact);
+    const first = all.filter((i) => live.build.patches[i].work === work);
+    const rest = all.filter((i) => !first.includes(i));
+
+    let hung = 0;
+    if (!first.length) report("posters", 1);
+    const opened = first.map(async (i) => {
+      await hang(i);
+      report("posters", ++hung / first.length);
+    });
+
+    void (first.length ? Promise.all(opened) : afterLoad()).then(() => {
+      if (alive) rest.forEach(hang);
     });
 
     return () => {

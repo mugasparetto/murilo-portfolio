@@ -7,6 +7,7 @@ import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry.js";
 import { Stars } from "@react-three/drei";
 
+import { introParts } from "@/app/loading/intro";
 import OutlinedSolid from "../../../app/components/OutlinedSolid"; // adjust path if needed
 import InstancedStars from "./Star";
 import ShootingStars from "./ShootingStars";
@@ -150,6 +151,9 @@ const TIERS = [
   { until: -Infinity, linewidth: 2, opacity: 0.3 },
 ];
 
+/** drei's small stars; the {@link STARS_COUNT} are the big ones */
+const SMALL_STARS = 9000;
+
 const tierOf = (z: number) => TIERS.findIndex((t) => z > t.until);
 
 // The resting camera pose the layout is measured against. The pointer parallax
@@ -242,6 +246,9 @@ export default function Sky({ doorHoveredRef }: Props) {
   const dpr = gl.getPixelRatio();
   const { up } = useBreakpoints(BREAKPOINTS, { clientOnly: true });
 
+  const root = useRef<THREE.Group>(null);
+  const stars = useRef<THREE.Points>(null);
+
   // one per SOLIDS entry, so the frame loop can move fill + outline together
   const groupRefs = useRef<(THREE.Group | null)[]>([]);
 
@@ -294,6 +301,24 @@ export default function Sky({ doorHoveredRef }: Props) {
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
+  );
+
+  // Coming in with the page's reveal (see app/loading/intro): the solids'
+  // lines fade up, and the stars come out a few at a time, as drei's material
+  // has no opacity to fade. At rest, which is k = 1, all as they were made.
+  useEffect(
+    () =>
+      introParts.sky.follow((k) => {
+        if (root.current) root.current.visible = k > 0;
+        lineMats.forEach((m, i) => {
+          m.opacity = TIERS[i].opacity * k;
+        });
+        stars.current?.geometry.setDrawRange(
+          0,
+          k < 1 ? Math.floor(SMALL_STARS * k) : Infinity,
+        );
+      }),
+    [lineMats],
   );
 
   // keep resolution current (important for LineMaterial)
@@ -573,7 +598,7 @@ export default function Sky({ doorHoveredRef }: Props) {
   });
 
   return (
-    <group>
+    <group ref={root}>
       {SOLIDS.map((s, i) => (
         <group
           key={`${s.kind}-${i}`}
@@ -608,9 +633,10 @@ export default function Sky({ doorHoveredRef }: Props) {
       ))}
 
       <Stars
+        ref={stars}
         radius={1500}
         depth={5000}
-        count={9000}
+        count={SMALL_STARS}
         factor={200}
         saturation={0}
         fade

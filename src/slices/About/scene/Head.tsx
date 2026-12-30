@@ -1,9 +1,12 @@
 import {
+  ReactNode,
   RefObject,
   useMemo,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useRef,
+  useState,
 } from "react";
 import * as THREE from "three";
 import type { Line2, LineSegments2 } from "three-stdlib";
@@ -12,6 +15,8 @@ import { useFrame } from "@react-three/fiber";
 import { useTexture, Line } from "@react-three/drei";
 
 import { ABOUT_FACE_Z } from "@/app/components/poses";
+import { afterLoad } from "@/app/loading/intro";
+import Pending from "@/app/loading/Pending";
 
 import MetaBalls, {
   FieldMask,
@@ -1046,6 +1051,71 @@ function resolvePair(ai: number, bi: number, aHeld: boolean, bHeld: boolean) {
   }
 }
 
+const FACE = {
+  bottom: "/textures/head/bottom.webp",
+  middle: "/textures/head/middle.webp",
+  top: "/textures/head/top.webp",
+};
+
+// after what the page opens on, and before this is mounted: see `afterLoad`
+void afterLoad().then(() => {
+  for (const url of Object.values(FACE)) useTexture.preload(url);
+});
+
+/** frames between one picture going up and the next */
+const UPLOAD_GAP = 8;
+
+/**
+ * Marks a picture as one in colour, as R3F does with whatever a material is
+ * given. Here it goes up before any material has it, and the GPU keeps it as
+ * it was marked then: without this the face comes out washed out.
+ */
+const inColour = (picture: THREE.Texture) => {
+  picture.colorSpace = THREE.SRGBColorSpace;
+};
+
+/** One of the face's pictures, on the GPU from here on. */
+function Picture({ url, onUp }: { url: string; onUp: () => void }) {
+  // marked in a layout effect, uploaded in the effect after it
+  useTexture(url, inColour);
+
+  useEffect(() => {
+    let left = UPLOAD_GAP;
+    let raf = 0;
+    const tick = () => {
+      if (--left <= 0) onUp();
+      else raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [onUp]);
+
+  return null;
+}
+
+/**
+ * Puts the face's pictures on the GPU one after another, and then lets
+ * <Head /> in.
+ *
+ * drei uploads a texture as whatever uses it mounts, and the browser decodes it
+ * there and then: 30ms each (2026-12-29, the 780M), and all three at once held
+ * the page still for up to 90, in the middle of whatever it was doing. Apart,
+ * each is a frame or two that nobody sees.
+ */
+export function FacePictures({ children }: { children: ReactNode }) {
+  const [up, setUp] = useState(0);
+  const next = useCallback(() => setUp((n) => n + 1), []);
+  const urls = Object.values(FACE);
+
+  if (up >= urls.length) return children;
+  return (
+    <>
+      <Pending />
+      <Picture key={urls[up]} url={urls[up]} onUp={next} />
+    </>
+  );
+}
+
 type Props = {
   ref: RefObject<THREE.Group | null>;
   onGrabbing: (payload: PieceName | null) => void;
@@ -1091,9 +1161,9 @@ export default function Head({
   onReset,
   still = false,
 }: Props) {
-  const bottom = useTexture("/textures/head/bottom.webp");
-  const middle = useTexture("/textures/head/middle.webp");
-  const top = useTexture("/textures/head/top.webp");
+  const bottom = useTexture(FACE.bottom);
+  const middle = useTexture(FACE.middle);
+  const top = useTexture(FACE.top);
 
   const headRef = useRef<SpriteHandle>(null);
   const eyesRef = useRef<SpriteHandle>(null);

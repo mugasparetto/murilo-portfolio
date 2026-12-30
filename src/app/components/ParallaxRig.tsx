@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 
+import { intro } from "@/app/loading/intro";
 import { doorSteady } from "@/slices/Hero/scene/doorStretch";
 import { swayOn } from "./diagFlags";
 
@@ -106,8 +107,10 @@ export default function CameraParallaxRig({
 
     // how much sway the pose being held this frame asked for, less what it
     // gives up while the hero's door is open on its form: the form moves with
-    // the door, and a field shouldn't drift from the pointer aimed at it
-    const scale = (intensityRef?.current ?? 1) * doorSteady();
+    // the door, and a field shouldn't drift from the pointer aimed at it. None
+    // at all while the page is loading (see `intro.sway`); the ease below
+    // brings it in once the reveal starts.
+    const scale = (intensityRef?.current ?? 1) * doorSteady() * intro.sway;
 
     desired.current
       .copy(camRight)

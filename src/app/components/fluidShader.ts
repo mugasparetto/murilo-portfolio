@@ -190,6 +190,15 @@ vec3 calmed(vec3 col, float grey, vec2 light) {
  * What the open door does on top of its pattern (see Hero/scene/doorStretch.ts).
  * All of it is off at `uCalm` and `uRipple.y` 0, which is the door at rest,
  * and whatever else runs this shader without setting them.
+ *
+ * `uDrain` is the page's loader (see app/loading/intro): how empty the door is,
+ * 1 empty and 0 full, which is also the door at rest. Above the fluid's surface
+ * it is black, the same as the night behind it, rather than see-through or
+ * discarded: the door keeps its depth and its place in the draw, and the baked
+ * reflection, which runs this too, empties with it.
+ *
+ * `uFoot` is the loader's too: how much of the door's height, from its foot, is
+ * see-through, for the top step behind that to show. 0 is none.
  */
 export const displayShader = `
 uniform float iTime;
@@ -206,6 +215,10 @@ uniform float uCalm;
 uniform vec4 uCalmLook;
 // a ring going out from the middle: how far out, in door heights, how hard
 uniform vec2 uRipple;
+// the loader: how empty the door is, how much its surface moves
+uniform float uDrain;
+uniform float uSlosh;
+uniform float uFoot;
 varying vec2 vUv;
 ${doorPatternChunk}
 ${calmChunk}
@@ -239,6 +252,23 @@ void main() {
     col = calmed(col, calm * uCalmLook.x, vec2(calm * uCalmLook.y, uCalmLook.z));
   }
 
-  gl_FragColor = vec4(col, 1.0);
+  if (uDrain > 0.0) {
+    float level = 1.0 - uDrain;
+    // the surface: flat and unlit at either end, so it leaves the foot and
+    // meets the top without a jump
+    float free = smoothstep(0.0, 0.06, level) * (1.0 - smoothstep(0.94, 1.0, level));
+    float swell = sin(vUv.x * 7.0 + iTime * 2.6) * 0.010
+                + sin(vUv.x * 13.0 - iTime * 3.7) * 0.006;
+    float under = level + swell * uSlosh * free - vUv.y;
+    col += exp(-max(under, 0.0) * 70.0) * 0.9 * free;
+    col *= smoothstep(-0.5, 0.5, under / max(fwidth(under), 1e-5));
+  }
+
+  float alpha = 1.0;
+  if (uFoot > 0.0) {
+    alpha = smoothstep(-0.5, 0.5, (vUv.y - uFoot) / max(fwidth(vUv.y), 1e-5));
+  }
+
+  gl_FragColor = vec4(col, alpha);
 }
 `;

@@ -3,6 +3,7 @@
 import { RefObject, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { SceneParams } from "../scene-core/params";
+import { introWaveUniforms } from "../scene-core/introWave";
 import { useThree, useFrame } from "@react-three/fiber";
 
 import OutlinedSolid from "@/app/components/OutlinedSolid";
@@ -24,8 +25,18 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 
+import { introParts } from "@/app/loading/intro";
 import type { DoorProjection } from "../scene-core/doorProjection";
 import type { DoorImage } from "../scene-core/doorImage";
+import { STEPS } from "../scene-core/doorRest";
+
+// shared with doorRest, which works out where these stairs cut the door
+const {
+  width: stepWidth,
+  height: stepHeight,
+  depth: stepDepth,
+  count: stepCount,
+} = STEPS;
 
 /**
  * Scroll progress past which the figure, and then the staircase itself, leave
@@ -48,6 +59,8 @@ import type { DoorImage } from "../scene-core/doorImage";
  * behind `active` below — the draw is the smaller half of that bill.
  */
 const HUMAN_EXIT = 0.955;
+/** the outlines' opacity, once the page's loader has let them in */
+const LINE_OPACITY = 0.2;
 const STEPS_EXIT = 0.999;
 
 type Props = {
@@ -95,12 +108,8 @@ export default function Steps({
 
   const { up } = useBreakpoints(BREAKPOINTS, { clientOnly: true });
 
-  const stepWidth = 800;
-  const stepHeight = 40;
-  const stepDepth = 350;
-  const stepCount = 12;
 
-  const stepScale = !up.md ? 1.4 : 1.6;
+  const stepScale = !up.md ? STEPS.scale.compact : STEPS.scale.md;
 
   // Shared geometry (fill)
   const stepGeometry = useMemo(
@@ -118,10 +127,18 @@ export default function Steps({
     m.depthTest = true;
     m.depthWrite = false;
     m.transparent = true;
-    m.opacity = 0.2;
+    m.opacity = LINE_OPACITY;
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(
+    () =>
+      introParts.steps.follow((k) => {
+        stepLineMat.opacity = LINE_OPACITY * k;
+      }),
+    [stepLineMat],
+  );
 
   const fillMat = useMemo(() => {
     return new THREE.ShaderMaterial({
@@ -158,6 +175,8 @@ export default function Steps({
         uGridLineWidth: { value: params.lineWidth * dpr },
         uGridLineColor: { value: new THREE.Color(0xe8e8e0) },
         uFillColor: { value: new THREE.Color(0x000000) },
+        // the page's intro: see scene-core/introWave
+        ...introWaveUniforms(params),
 
         // ---- hover spotlight: the terrain's, shared objects ----
         ...gridSpotUniforms,
@@ -248,7 +267,7 @@ export default function Steps({
 
     stepsRoot.current.position.set(
       params.stepX,
-      !up.md ? params.stepY - 60 : params.stepY,
+      !up.md ? params.stepY + STEPS.compactDrop : params.stepY,
       params.stepZ,
     );
     stepsPivot.current.rotation.y = params.rotY;
@@ -393,7 +412,7 @@ export default function Steps({
               polygonOffsetFactor={1}
               polygonOffsetUnits={1}
               fillMaterial={fillMat}
-              scale={[1, 1, 0.98]}
+              scale={[1, 1, STEPS.depthScale]}
             />
             <group ref={human}>{children}</group>
           </group>
@@ -412,7 +431,7 @@ export default function Steps({
                 polygonOffsetFactor={1}
                 polygonOffsetUnits={1}
                 fillMaterial={fillMat}
-                scale={[1, 1, 0.98]}
+                scale={[1, 1, STEPS.depthScale]}
               />
             </group>
           ))}

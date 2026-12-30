@@ -1,6 +1,6 @@
 "use client";
 
-import { RefObject, useEffect, useMemo, useRef } from "react";
+import { RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { SceneParams } from "../scene-core/params";
 
@@ -18,8 +18,15 @@ import {
   progressInVhWindow,
 } from "@/app/helpers/scroll"; // <- adjust path
 
+import { intro, introScene, markDoorDrawn } from "@/app/loading/intro";
 import type { DoorProjection } from "../scene-core/doorProjection";
-import { restCamera } from "./Name";
+import {
+  COMPACT_DOOR,
+  DOOR_HEIGHT,
+  DOOR_WIDTH,
+  doorRestRect,
+  restCamera,
+} from "../scene-core/doorRest";
 import {
   DOOR_CALM,
   placeDoorForm,
@@ -56,8 +63,9 @@ const BLOOM_LAYER = 1;
  */
 const ORDER = { rest: -1, open: 30 };
 
-export const DOOR_WIDTH = 800;
-export const DOOR_HEIGHT = 1600;
+// in ../scene-core/doorRest with the rest of its resting geometry, which the
+// page's intro draws its outline from
+export { DOOR_HEIGHT, DOOR_WIDTH };
 
 /**
  * The door always faces the camera: square on to the screen, so it is a true
@@ -110,6 +118,24 @@ export default function Door({
     return m;
   }, [size.width, size.height]);
 
+  // Over the steps while the intro is loading: see `intro.doorOver`. The fluid
+  // still writes its depth there, which is what keeps the mountains and the
+  // terrain behind it from being drawn over it, so it passes the test whatever
+  // is in front rather than going without one. Before the first frame.
+  useLayoutEffect(() => {
+    const place = (over: boolean) => {
+      lineMat.setValues({ depthTest: !over });
+      displayMat.setValues({
+        depthFunc: over ? THREE.AlwaysDepth : THREE.LessEqualDepth,
+      });
+    };
+    place(intro.doorOver);
+    introScene.placeDoor = place;
+    return () => {
+      if (introScene.placeDoor === place) introScene.placeDoor = null;
+    };
+  }, [lineMat, displayMat]);
+
   useEffect(() => {
     lineMat.resolution.set(size.width * dpr, size.height * dpr);
   }, [lineMat, size.width, size.height, dpr]);
@@ -135,6 +161,14 @@ export default function Door({
     const w = new LineSegments2(lineGeo, lineMat);
     w.computeLineDistances();
     w.frustumCulled = false;
+    // The intro's handover: the HTML outline over this one can go once this
+    // has been drawn. Once, and then it puts the default back.
+    if (!intro.doorDrawn) {
+      w.onAfterRender = () => {
+        w.onAfterRender = THREE.Object3D.prototype.onAfterRender;
+        markDoorDrawn();
+      };
+    }
     return w;
   }, [lineGeo, lineMat]);
 
@@ -149,12 +183,12 @@ export default function Door({
 
   const scale = useMemo(() => {
     return !up.md
-      ? { x: 1.5, y: 1.8 }
+      ? { x: COMPACT_DOOR.scaleX, y: COMPACT_DOOR.scaleY }
       : { x: params.doorScaleX, y: params.doorScaleY };
   }, [up.md, params.doorScaleX, params.doorScaleY]);
 
   const x = !up.md ? 0 : params.doorX;
-  const y = !up.md ? params.doorY - 540 : params.doorY;
+  const y = !up.md ? params.doorY + COMPACT_DOOR.lift : params.doorY;
   const z = params.doorZ;
   // half its height at rest, and the middle of its foot, which it turns about
   const half = (DOOR_HEIGHT * scale.y) / 2;
@@ -162,6 +196,12 @@ export default function Door({
     () => new THREE.Vector3(x, y - half, z),
     [x, y, z, half],
   );
+
+  // how much of the door's height the top step covers, from its foot
+  const covered = useMemo(() => {
+    const rect = doorRestRect(!up.md);
+    return 1 - rect.height / (rect.foot - rect.top);
+  }, [up.md]);
 
   // The door's size on screen at rest, which is what its form is laid out from
   // (./doorStretch). Seen by the resting camera, so neither the scroll nor the
@@ -221,7 +261,17 @@ export default function Door({
     u.uWide.value = form.picture;
     u.uAspect.value = form.aspect;
     u.uCalm.value = form.calm;
-    (u.uRipple.value as THREE.Vector2).set(form.rippleAt, form.ripple);
+    // the form's ripple, or the one the page's intro sends across at 100%
+    const { ripple } = intro;
+    if (ripple.gain > 0 && !form.busy) {
+      (u.uRipple.value as THREE.Vector2).set(ripple.at, ripple.gain);
+    } else {
+      (u.uRipple.value as THREE.Vector2).set(form.rippleAt, form.ripple);
+    }
+
+    // the page's intro: the step coming up over the foot, see `intro.stepUp`
+    const cut = intro.doorOver ? covered * intro.stepUp : 0;
+    u.uFoot.value = cut;
 
     const sx = scale.x * form.wide;
     const sy = scale.y * openness * form.tall;
@@ -238,11 +288,12 @@ export default function Door({
     mesh.scale.set(sx, sy, 1);
     mesh.visible = visible;
     wire.quaternion.copy(mesh.quaternion);
+    // the outline's foot goes up with the cut, and its top stays
     wire.position
-      .set(0, 0, 3)
+      .set(0, half * cut, 3)
       .applyQuaternion(mesh.quaternion)
       .add(mesh.position);
-    wire.scale.set(sx, sy, 1);
+    wire.scale.set(sx, sy * (1 - cut), 1);
     wire.visible = visible;
 
     // publish the live quad so <Steps /> can reflect this material.
@@ -265,7 +316,8 @@ export default function Door({
       DOOR_WIDTH * Math.abs(tmpScale.x) * 0.5,
       DOOR_HEIGHT * Math.abs(tmpScale.y) * 0.5,
     );
-    proj.strength = visible ? openness : 0;
+    // and, while the page loads, only as much light as the door holds
+    proj.strength = visible ? openness * intro.light : 0;
 
     if (form.busy) {
       placeDoorForm(proj, camera, size.width, size.height, still);

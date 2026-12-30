@@ -651,3 +651,278 @@ html.lenis-stopped {
     display: none;
   }
 }
+
+/*
+ * The page's intro — see src/app/loading/intro.ts for the sequence.
+ *
+ * Two attributes on <html>, both set by the inline head script before the
+ * first paint (src/app/loading/headScript.ts) and taken off by
+ * <IntroController />: `data-intro`, the mode, for as long as the intro runs,
+ * and `data-intro-hold` until its reveal starts. Without script neither is
+ * ever set, so nothing below applies and the page shows as it is.
+ */
+
+/*
+ * Held: the page's UI hidden and its scroll still. By `visibility`, so
+ * nothing hidden can be tabbed to or read out, and the scene gets no pointer
+ * events (the canvas listens on <main>). `!important` because the hero's
+ * overlays write their own `visibility` inline as they place themselves.
+ *
+ * The gutter keeps a classic scrollbar's room while the scroll is held, so the
+ * page, and the canvas with it, don't change width when it is let go.
+ */
+html[data-intro-hold] {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+html[data-intro-hold]:not([data-intro-paint])
+  :is(main, [data-intro-hide], .scroll-rail),
+html[data-intro-hold]:not([data-intro-paint])
+  :is(main, [data-intro-hide], .scroll-rail)
+  *,
+html[data-intro-hold] .lil-gui {
+  visibility: hidden !important;
+}
+
+/*
+ * Still held, but painted: at an opacity that comes to one level in 255, so
+ * nobody sees it, and `inert`, so nobody can reach it (<IntroController /> sets
+ * both once it runs).
+ *
+ * Something never painted costs the browser its first paint, and here that is
+ * its GPU process compiling what the type, the masks and the glass are drawn
+ * with. On a cold profile that came to a second of it, all in the middle of the
+ * reveal. Now it is spent under the count.
+ */
+html[data-intro-paint] :is(main, [data-intro-hide], .scroll-rail) {
+  visibility: visible;
+  opacity: 0.004;
+}
+
+/* what the reveal moves under the name, on layers of its own from here on, so
+   that it is drawn once and then only moved */
+html[data-intro] [data-reveal="headline"] > * {
+  will-change: transform, opacity;
+}
+
+/* the echoes come in through a part opacity, which is drawn another way */
+html[data-intro-paint] [data-reveal="name"] [data-echo] {
+  opacity: 0.5;
+}
+
+/* the scroll cue as well, which is hidden by itself until its turn */
+html[data-intro-paint] [data-intro-paint-too] {
+  visibility: visible;
+  opacity: 1;
+}
+
+html[data-intro]:not([data-intro-ui]) [data-intro-paint-too] {
+  transition: none;
+}
+
+/* The nav and the rail wait a little longer, for their place in the reveal
+   (src/app/loading/reveal.ts), and fade in when it gets there. */
+html[data-intro] :is([data-intro-hide], .scroll-rail) {
+  transition: opacity 0.5s ease-out;
+}
+
+html[data-intro]:not([data-intro-ui], [data-intro-paint])
+  :is([data-intro-hide], .scroll-rail) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+/*
+ * The door's outline, LOADING and the count (<IntroShell />). The rect comes in
+ * as unitless vh numbers for both layouts and the breakpoint picks one, as
+ * <Door /> does. 50% across rather than 50vw: the canvas is as wide as this
+ * box, not the viewport, when there is a classic scrollbar.
+ */
+.intro-shell {
+  display: none;
+  --door-top: var(--door-top-sm);
+  --door-h: var(--door-h-sm);
+  --door-w: var(--door-w-sm);
+  --door-c: var(--door-c-sm);
+  --intro-gap: 0.875rem;
+
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+}
+
+html[data-intro] .intro-shell {
+  display: block;
+}
+
+/* down the tunnel there is no door: the count alone, on a black that hides the
+   canvas until the tunnel is whole, and then fades off it */
+html[data-intro="tunnel"] .intro-shell {
+  background: #000;
+  transition: opacity 0.5s ease-out;
+}
+
+html[data-intro="tunnel"] .intro-shell[data-leaving] {
+  opacity: 0;
+}
+
+html[data-intro="tunnel"] .intro-door {
+  display: none;
+}
+
+@media (width >= 48rem) {
+  .intro-shell {
+    --door-top: var(--door-top-md);
+    --door-h: var(--door-h-md);
+    --door-w: var(--door-w-md);
+    --door-c: var(--door-c-md);
+  }
+}
+
+/* 100vh tall like the canvas (not the visible height, which a phone's
+   toolbar changes), and as wide as this box, as the canvas is; see
+   <IntroShell /> for its units. `--intro-line` is the canvas line's width in
+   CSS px, from the head script. */
+.intro-door {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  overflow: visible;
+  transition: opacity 0.15s linear;
+}
+
+.intro-door rect {
+  fill: none;
+  stroke: #fff;
+  stroke-width: var(--intro-line, 2px);
+}
+
+.intro-door-md {
+  display: none;
+}
+
+@media (width >= 48rem) {
+  .intro-door-sm {
+    display: none;
+  }
+
+  .intro-door-md {
+    display: inline;
+  }
+}
+
+/* the canvas has drawn its own outline under this one */
+.intro-shell[data-handed] .intro-door {
+  opacity: 0;
+}
+
+/* the scroll cue's type, either side of the door's foot, sitting on it */
+.intro-label,
+.intro-count {
+  position: absolute;
+  top: calc((var(--door-top) + var(--door-h)) * 1vh);
+  translate: 0 -100%;
+  font-size: 0.625rem;
+  line-height: 1;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgb(255 255 255 / 0.8);
+  transition: opacity 0.2s ease-out;
+}
+
+.intro-label {
+  right: calc(
+    50% + (var(--door-w) / 2 - var(--door-c)) * 1vh + var(--intro-gap)
+  );
+  /* the tracking after the last letter, so the ink ends at the gap */
+  margin-right: -0.2em;
+}
+
+.intro-count {
+  left: calc(
+    50% + (var(--door-c) + var(--door-w) / 2) * 1vh + var(--intro-gap)
+  );
+  font-variant-numeric: tabular-nums;
+}
+
+/* side by side in the middle, where there is no door for them to stand by */
+html[data-intro="tunnel"] .intro-shell {
+  --door-top: 50;
+  --door-h: 0;
+  --door-w: 0;
+  --door-c: 0;
+  --intro-gap: 0.5rem;
+}
+
+html[data-intro="tunnel"] :is(.intro-label, .intro-count) {
+  translate: 0 -50%;
+}
+
+/* the reveal has started: they are done */
+html[data-intro="hero"]
+  .intro-shell[data-leaving]
+  :is(.intro-label, .intro-count) {
+  opacity: 0;
+}
+
+/* long enough at 100 to be read */
+.intro-shell[data-leaving] :is(.intro-label, .intro-count) {
+  transition-delay: 0.15s;
+}
+
+/*
+ * No canvas (`data-canvas` is only there with one): no script, no WebGL, or a
+ * script that failed. The canvas is what places the name and the headline and
+ * shows them, so here they are plain blocks, one under the other, and the name
+ * is the heading itself, which is otherwise only there to be read out.
+ */
+html:not([data-canvas]) :is([data-reveal="name"], [data-reveal="headline"]) {
+  position: relative !important;
+  visibility: visible !important;
+}
+
+html:not([data-canvas]) [data-reveal="name"] {
+  padding-top: 5vh;
+}
+
+html:not([data-canvas]) [data-reveal="glass"] {
+  display: none;
+}
+
+/* until its glyphs are measured, which takes script: sized by how many there
+   are (<NameOverlay />), at the em each that this face comes just under */
+html:not([data-canvas]) [data-reveal="name"]:not([data-measured]) h1 {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  overflow: visible !important;
+  clip-path: none !important;
+  white-space: normal !important;
+  /* a line to a word */
+  word-spacing: 100vw;
+  font: 800 calc(90vw / var(--name-word)) / 1.1 var(--font-display);
+  text-align: center;
+}
+
+@media (width >= 48rem) {
+  html:not([data-canvas]) [data-reveal="name"]:not([data-measured]) h1 {
+    white-space: nowrap !important;
+    word-spacing: normal;
+    font-size: calc(min(95vw, 1920px) / var(--name-line));
+  }
+}
+
+/* and the contact is black type for the colours the canvas has behind it */
+html:not([data-canvas]) #contact {
+  background: #fff;
+}
+
+/* an open work's name, which is otherwise the tunnel's own, flown onto this */
+html:not([data-canvas]) .detail-panel[data-open] .detail-slot {
+  visibility: visible;
+}

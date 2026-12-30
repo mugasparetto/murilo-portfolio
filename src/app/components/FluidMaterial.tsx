@@ -68,6 +68,13 @@ type Props = {
    * motion.
    */
   interactive?: boolean;
+
+  /**
+   * More uniforms for the door's material, as objects to share, so whoever
+   * hands them in can go on writing them. Read once, when it is made. Anything
+   * `displayShader` declares that isn't given reads 0, which is no effect.
+   */
+  extraUniforms?: Record<string, THREE.IUniform>;
 };
 
 export function useFluidMaterials({
@@ -79,6 +86,7 @@ export function useFluidMaterials({
   seed = 0,
   enabledRef,
   interactive = true,
+  extraUniforms,
 }: Props) {
   const { gl } = useThree();
 
@@ -183,6 +191,9 @@ export function useFluidMaterials({
         uCalm: { value: 0 },
         uCalmLook: { value: new THREE.Vector4() },
         uRipple: { value: new THREE.Vector2() },
+        /** how much of the foot is cut off, for the page's intro: <Door /> */
+        uFoot: { value: 0 },
+        ...extraUniforms,
       },
       vertexShader: displayVertexShader,
       fragmentShader: displayShader,

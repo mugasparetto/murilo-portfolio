@@ -23,7 +23,8 @@ import {
 import Terrain from "./Terrain";
 import Mountains from "./Mountains";
 import Steps from "./Steps";
-import Door, { DOOR_HEIGHT, DOOR_WIDTH } from "./Door";
+import Door from "./Door";
+import { COMPACT_DOOR, DOOR_HEIGHT, DOOR_WIDTH } from "../scene-core/doorRest";
 import Sky from "./Sky";
 import HumanDestruction from "./HumanModelDestruction";
 import { useFluidMaterials } from "@/app/components/FluidMaterial";
@@ -37,6 +38,11 @@ import { doorStretch } from "./doorStretch";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import CircularText from "./CircularText";
 import { FOV, HERO_POSE } from "@/app/components/poses";
+import GpuHold, { failHold } from "@/app/loading/gpuHold";
+import { intro, introParts, introUniforms } from "@/app/loading/intro";
+import AfterIntro from "@/app/loading/AfterIntro";
+import Pending from "@/app/loading/Pending";
+import SceneErrorBoundary from "@/app/components/SceneErrorBoundary";
 
 /** Where the "available for new projects" ring hangs when there is room for it. */
 const RING_POSITION = [1050, 840, -1500] as const;
@@ -198,6 +204,11 @@ export default function Scene() {
     pointerActiveRef,
     enabledRef: heroOnScreen,
     interactive: !coarsePointer,
+    // the door is the page's loader: see app/loading/intro
+    extraUniforms: {
+      uDrain: introUniforms.uDrain,
+      uSlosh: introUniforms.uSlosh,
+    },
   });
 
   // the door's picture for the surfaces that reflect it. After the sim, so it
@@ -209,7 +220,7 @@ export default function Scene() {
   });
 
   const groupPosition = useMemo<[number, number, number]>(
-    () => [0, !up.md ? -250 : p.groupY, 0],
+    () => [0, !up.md ? COMPACT_DOOR.groupY : p.groupY, 0],
     [p.groupY, up.md],
   );
 
@@ -222,9 +233,21 @@ export default function Scene() {
     const ring = ringRef.current;
     if (!ring) return;
     const left = 1 - THREE.MathUtils.smoothstep(doorStretch(), 0, 0.4);
-    ring.visible = left > 0.001;
-    ring.scale.setScalar(Math.max(left, 0.001));
+    ring.visible = left > 0.001 && introParts.ring.value > 0;
+    ring.scale.setScalar(Math.max(left * intro.ringScale, 0.001));
   });
+
+  // and it fades in with the page's reveal
+  useEffect(
+    () =>
+      introParts.ring.follow((k) => {
+        ringRef.current?.traverse((o) => {
+          const { material } = o as THREE.Mesh;
+          if (material) (material as THREE.Material).opacity = k;
+        });
+      }),
+    [],
+  );
 
   return (
     <>
@@ -233,26 +256,44 @@ export default function Scene() {
       {/* <OrbitControls ref={controlsRef} /> */}
       <group ref={sceneRef}>
         <group position={groupPosition}>
-          <Terrain
-            params={p}
-            doorImage={doorImage}
-            doorProjectionRef={doorProjectionRef}
-            tiles={8}
-          />
-          <Mountains params={p} />
-          <Steps
-            params={p}
-            doorImage={doorImage}
-            doorProjectionRef={doorProjectionRef}
-            scrollWindow={{ startVh: 0, endVh: 75 }}
-          >
-            <HumanDestruction
-              scale={90}
-              position={[0, 25, -50]}
-              rotation={[0, Math.PI, 0]}
+          {/* While the page loads, only the door is drawn from the start. The
+              rest joins it as the GPU gets to it: see <GpuHold />. */}
+          <GpuHold name="ground">
+            <Terrain
+              params={p}
+              doorImage={doorImage}
               doorProjectionRef={doorProjectionRef}
+              tiles={8}
             />
-          </Steps>
+            <Mountains params={p} />
+            <Steps
+              params={p}
+              doorImage={doorImage}
+              doorProjectionRef={doorProjectionRef}
+              scrollWindow={{ startVh: 0, endVh: 75 }}
+            >
+              {/* Its own boundary: the figure is the hero's biggest download,
+                  and without one the whole canvas (every section in it) waited
+                  for him. Now the door and the rest stand while he arrives. */}
+              <SceneErrorBoundary
+                name="The hero's figure"
+                onError={() => failHold("figure")}
+              >
+                <AfterIntro now={intro.mode !== "tunnel"}>
+                  <Suspense fallback={<Pending hero />}>
+                    <GpuHold name="figure">
+                      <HumanDestruction
+                        scale={90}
+                        position={[0, 25, -50]}
+                        rotation={[0, Math.PI, 0]}
+                        doorProjectionRef={doorProjectionRef}
+                      />
+                    </GpuHold>
+                  </Suspense>
+                </AfterIntro>
+              </SceneErrorBoundary>
+            </Steps>
+          </GpuHold>
           <Door
             params={p}
             displayMat={displayMat}
@@ -264,7 +305,9 @@ export default function Scene() {
           />
         </group>
 
-        <Sky doorHoveredRef={doorHoveredRef} />
+        <GpuHold name="sky">
+          <Sky doorHoveredRef={doorHoveredRef} />
+        </GpuHold>
 
         {/* the name, headline and cta are DOM overlays in <Hero />; these only
             drive them */}
@@ -272,22 +315,29 @@ export default function Scene() {
         <HeadlineDriver />
 
         {up.md && (
-          <Suspense fallback={null}>
-            <group
-              ref={ringRef}
-              position={[
-                ringX(size.width / size.height, p),
-                RING_POSITION[1],
-                RING_POSITION[2],
-              ]}
-            >
-              <CircularText
-                fontSize={55}
-                radius={270}
-                text="AVAILABLE FOR * NEW PROJECTS * "
-              />
-            </group>
-          </Suspense>
+          <SceneErrorBoundary
+            name="The hero's ring"
+            onError={() => failHold("ring")}
+          >
+            <Suspense fallback={<Pending hero />}>
+              <GpuHold name="ring">
+                <group
+                  ref={ringRef}
+                  position={[
+                    ringX(size.width / size.height, p),
+                    RING_POSITION[1],
+                    RING_POSITION[2],
+                  ]}
+                >
+                  <CircularText
+                    fontSize={55}
+                    radius={270}
+                    text="AVAILABLE FOR * NEW PROJECTS * "
+                  />
+                </group>
+              </GpuHold>
+            </Suspense>
+          </SceneErrorBoundary>
         )}
       </group>
     </>

@@ -4,14 +4,16 @@ import { Stats } from "@react-three/drei";
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
 
-import { useSceneRegistry } from "@/app/hooks/SceneRegistry";
+import { useSceneEntries } from "@/app/hooks/SceneRegistry";
 import { setSectionOnScreen } from "@/app/helpers/sectionVisibility";
+import { holdSection } from "@/app/loading/gpuHold";
 import {
   defaultParams,
   type SceneParams,
 } from "@/slices/Hero/scene-core/params";
 import Diagnostics from "./Diagnostics";
 import GridSpotlight from "./GridSpotlight";
+import Warmup from "./Warmup";
 import ParallaxRig from "./ParallaxRig";
 import ScrollRig from "./ScrollRig";
 import { ABOUT_POSE, HERO_POSE } from "./poses";
@@ -41,7 +43,7 @@ const CAMERA_WINDOWS = [
 ];
 
 export default function SceneManager() {
-  const { entries } = useSceneRegistry();
+  const entries = useSceneEntries();
   // ✅ single stable params object that GUI mutates
   const paramsRef = useRef<SceneParams>({ ...defaultParams });
   const { up } = useBreakpoints(BREAKPOINTS, { clientOnly: true });
@@ -84,7 +86,7 @@ export default function SceneManager() {
         // object would take it back on the next render — which is now every
         // time a section enters or leaves. Nested, the two compose instead of
         // fighting, and either one hides the subtree.
-        <group key={e.id} name={e.name ?? e.id}>
+        <group key={e.id} name={e.name ?? e.id} ref={holdSection}>
           <group visible={e.active}>{e.node}</group>
         </group>
       ))}
@@ -101,6 +103,9 @@ export default function SceneManager() {
 
       {/* the grids' hover light — the hero's ground and the tunnel read it */}
       <GridSpotlight />
+
+      {/* every section shown to the GPU once, under the loader */}
+      <Warmup />
 
       {up.md && (
         <ParallaxRig

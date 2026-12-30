@@ -3,8 +3,11 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { KeyTextField } from "@prismicio/client";
+import { useLenis } from "lenis/react";
 
 import { clipToBackdrop, createBackdropClip } from "@/app/helpers/backdrop";
+import { goToSection } from "@/app/components/sections";
+import { intro } from "@/app/loading/intro";
 import { useSectionOnScreenRef } from "@/app/helpers/sectionVisibility";
 import { blockInset, nameBand, type BandRect } from "./Name";
 import { openDoorForm, useDoorForm } from "./doorStretch";
@@ -138,6 +141,7 @@ export default function HeadlineOverlay({
   const band = useRef<HTMLDivElement | null>(null);
   const glass = useRef<HTMLDivElement | null>(null);
   const text = useRef<HTMLDivElement | null>(null);
+  const lenis = useLenis();
 
   // The door stretches right across this when it opens for its form, and it is
   // drawn over the door: so it goes first, and is back once the door has let
@@ -193,6 +197,7 @@ export default function HeadlineOverlay({
         ref={glass}
         aria-hidden
         data-overlay-band=""
+        data-reveal="glass"
         // The reach is short on a portrait screen, where the door stands right
         // beside the text and a longer one would wash out its corner.
         className={`pointer-events-none fixed top-0 left-0 z-1 max-w-full [--reach:80px] portrait:[--reach:16px] ${GLASS} ${fade}`}
@@ -209,6 +214,8 @@ export default function HeadlineOverlay({
         // <Diagnostics />'s key 3 hides every band by this attribute — see the
         // toggle table there. Nothing but the harness reads it.
         data-overlay-band=""
+        // the page's intro brings its children in: see app/loading/reveal
+        data-reveal="headline"
         inert={away}
         // the sizes step at the breakpoints and nothing here reads the viewport,
         // so they're media queries rather than a measured table: no re-render on
@@ -265,9 +272,15 @@ export default function HeadlineOverlay({
             {/* top to bottom, the way the arrow points */}
             <Fly dir={[0, 1]} icon={ArrowDown} size="size-[1.1em]" />
           </GlowButton>
-          {/* the door stretches, and the form comes up in it: ./doorStretch */}
+          {/* the door stretches, and the form comes up in it: ./doorStretch.
+              With no canvas there is no door, and the page would be held under
+              one that never opens: so to the form at the page's foot */}
           <GlowButton
-            onClick={(e) => openDoorForm(e.currentTarget)}
+            onClick={(e) =>
+              intro.canvas
+                ? openDoorForm(e.currentTarget)
+                : goToSection(lenis, "#contact")
+            }
             className={CTA}
             tint="#fff"
             textColor="#000"

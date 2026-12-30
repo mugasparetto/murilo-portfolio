@@ -8,9 +8,10 @@ import {
   useCallback,
 } from "react";
 import { ThreeElements, useFrame, useThree } from "@react-three/fiber";
+import SceneErrorBoundary from "@/app/components/SceneErrorBoundary";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { useCoarsePointer } from "@/app/hooks/pointer";
-import Head, { FACE_HOME } from "./Head";
+import Head, { FACE_HOME, FacePictures } from "./Head";
 import Title from "./Title";
 import { readFaceSlot } from "./faceSlot";
 import { aboutExitProgress } from "./aboutExit";
@@ -43,6 +44,9 @@ import {
   wallRows,
   worksOverlapVh,
 } from "@/slices/Works/scene-core/presets";
+import AfterIntro from "@/app/loading/AfterIntro";
+import GpuHold from "@/app/loading/gpuHold";
+import Pending from "@/app/loading/Pending";
 
 type LinePosition = {
   x: number;
@@ -1099,30 +1103,32 @@ export default function Scene() {
           thing the group is for is the depth, and the rounding the exit rides
           off the rest of the scene. */}
       <group ref={grid} position-z={WALL_Z}>
-        <Lines
-          lines={lines}
-          span={PLANE_H}
-          mask={gridMask}
-          opacity={GRID_OPACITY}
-          exit={gridExit}
-          exitOpacity={GRID_EXIT_OPACITY}
-          live={gridLive}
-          thickness={GRID_THICKNESS}
-          toCut
-          z={GRID_OFFSET}
-        />
-        <Lines
-          lines={hLines}
-          span={PLANE_REACH * 2}
-          mask={gridMask}
-          opacity={GRID_OPACITY}
-          exit={gridExit}
-          exitOpacity={GRID_EXIT_OPACITY}
-          live={gridLive}
-          orientation="horizontal"
-          thickness={GRID_THICKNESS}
-          z={GRID_OFFSET}
-        />
+        <GpuHold name="grid">
+          <Lines
+            lines={lines}
+            span={PLANE_H}
+            mask={gridMask}
+            opacity={GRID_OPACITY}
+            exit={gridExit}
+            exitOpacity={GRID_EXIT_OPACITY}
+            live={gridLive}
+            thickness={GRID_THICKNESS}
+            toCut
+            z={GRID_OFFSET}
+          />
+          <Lines
+            lines={hLines}
+            span={PLANE_REACH * 2}
+            mask={gridMask}
+            opacity={GRID_OPACITY}
+            exit={gridExit}
+            exitOpacity={GRID_EXIT_OPACITY}
+            live={gridLive}
+            orientation="horizontal"
+            thickness={GRID_THICKNESS}
+            z={GRID_OFFSET}
+          />
+        </GpuHold>
       </group>
 
       {/* The mobile draft has no giant "ABOUT" behind the column, and there is
@@ -1130,21 +1136,31 @@ export default function Scene() {
           would hang in the middle of the screen while the column scrolled past
           it. The <h2> in <AboutContent /> is the heading either way. */}
       {up.lg && (
-        <Suspense fallback={null}>
-          <Title />
-        </Suspense>
+        <SceneErrorBoundary name="The About title">
+          <Suspense fallback={<Pending />}>
+            <Title />
+          </Suspense>
+        </SceneErrorBoundary>
       )}
 
-      <Suspense fallback={null}>
-        {/* no hands on it under a finger — see the prop */}
-        <Head
-          ref={head}
-          onGrabbing={handleGrabbing}
-          onDisturbed={handleDisturbed}
-          onReset={handleReset}
-          still={coarsePointer || !up.lg}
-        />
-      </Suspense>
+      <SceneErrorBoundary name="The About head">
+        <AfterIntro>
+          <Suspense fallback={<Pending />}>
+            {/* no hands on it under a finger — see the prop */}
+            <FacePictures>
+              <GpuHold name="head">
+                <Head
+                  ref={head}
+                  onGrabbing={handleGrabbing}
+                  onDisturbed={handleDisturbed}
+                  onReset={handleReset}
+                  still={coarsePointer || !up.lg}
+                />
+              </GpuHold>
+            </FacePictures>
+          </Suspense>
+        </AfterIntro>
+      </SceneErrorBoundary>
     </group>
   );
 }

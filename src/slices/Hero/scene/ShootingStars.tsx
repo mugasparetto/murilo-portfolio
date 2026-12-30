@@ -6,6 +6,7 @@ import { useFrame, useThree, RootState } from "@react-three/fiber";
 
 import { backdropHides } from "@/app/helpers/backdrop";
 import { INTERACTIVE, isPressClaimed } from "@/app/helpers/press";
+import { intro } from "@/app/loading/intro";
 import SkyBoundsDebug from "./SkyBoundsDebug";
 
 type Star = {
@@ -504,6 +505,8 @@ export default function ShootingStars({
       // spawn
       if (
         !s.active &&
+        // none while the page's intro has the sky to itself
+        intro.phase === "done" &&
         now >= s.nextSpawnAt &&
         now - lastSpawnAtRef.current >= globalMinGap
       ) {

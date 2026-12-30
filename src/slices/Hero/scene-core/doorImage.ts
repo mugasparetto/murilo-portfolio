@@ -6,6 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useFBO } from "@react-three/drei";
 
 import { displayShader } from "@/app/components/fluidShader";
+import { addSideScene } from "@/app/loading/gpuHold";
 import type { DoorProjection } from "./doorProjection";
 import { DOOR_IMAGE_RECT } from "./reflectionShader";
 
@@ -108,6 +109,9 @@ export function useDoorImage({
     },
     [bake],
   );
+
+  // linked with the ground it lights, before the first bake
+  useEffect(() => addSideScene(bake), [bake]);
 
   useFrame(() => {
     if (enabledRef && !enabledRef.current) return;

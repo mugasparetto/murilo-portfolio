@@ -1,15 +1,50 @@
 "use client";
 
+// first, so it is counting three's loads before any model starts one
+import "@/app/loading/loadProgress";
+
 import { RefObject, useEffect, useRef } from "react";
 import { ReactLenis, useLenis } from "lenis/react";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
 import SceneManager from "./SceneManager";
 import FrameCap from "./FrameCap";
+import IntroController from "@/app/loading/IntroController";
+import { canvasFailed, canvasMade, onNoCanvas } from "@/app/loading/intro";
 
 import { ScrollYProvider } from "@/app/hooks/ScrollY";
 import { SceneRegistryProvider } from "@/app/hooks/SceneRegistry";
 import { FOV } from "./poses";
+
+/**
+ * The canvas's renderer, made here rather than by R3F only to hear about it
+ * when the browser won't give a WebGL context: the page then goes on without
+ * a canvas (see `canvasFailed`).
+ *
+ * Both buffers the composer makes redundant are off. The scene is drawn into
+ * <Postprocessing />'s own render targets and only the final fullscreen pass
+ * reaches the default framebuffer, so MSAA there resolves two triangles and
+ * antialiases nothing — <SMAA /> is what actually does it. The stencil went
+ * with the hero's mask: the name hides behind the door through a `clip-path`
+ * cut-out now, and nothing else has ever asked for one.
+ */
+const makeRenderer = (
+  defaults: ConstructorParameters<typeof THREE.WebGLRenderer>[0],
+) => {
+  try {
+    const renderer = new THREE.WebGLRenderer({
+      ...defaults,
+      antialias: false,
+      alpha: false,
+      stencil: false,
+    });
+    canvasMade();
+    return renderer;
+  } catch (error) {
+    canvasFailed();
+    throw error;
+  }
+};
 
 export default function ClientProvider({
   children,
@@ -34,14 +69,7 @@ export default function ClientProvider({
           dpr={[1, 1.5]}
           // <FrameCap /> below owns the loop; see there for why it's capped.
           frameloop="never"
-          // Both buffers the composer makes redundant. The scene is drawn
-          // into <Postprocessing />'s own render targets and only the final
-          // fullscreen pass reaches the default framebuffer, so MSAA there
-          // resolves two triangles and antialiases nothing — <SMAA /> is what
-          // actually does it. The stencil went with the hero's mask: the name
-          // hides behind the door through a `clip-path` cut-out now, and
-          // nothing else has ever asked for one.
-          gl={{ antialias: false, alpha: false, stencil: false }}
+          gl={makeRenderer}
           eventSource={eventSourceRef}
           eventPrefix="client"
           camera={{
@@ -78,9 +106,41 @@ export default function ClientProvider({
           {children}
         </main>
         <LenisLimitWatch content={eventSourceRef} />
+        <LenisWithoutCanvas />
+
+        {/* the hero's door is the page's loader: see app/loading/intro */}
+        <IntroController />
       </SceneRegistryProvider>
     </ReactLenis>
   );
+}
+
+/**
+ * Runs Lenis when there is no canvas to do it. It moves the page from the
+ * canvas's frame loop (see ../hooks/ScrollY) and takes the wheel and the finger
+ * from the browser, so without one the page would not scroll at all.
+ */
+function LenisWithoutCanvas() {
+  const lenis = useLenis();
+
+  useEffect(() => {
+    if (!lenis) return;
+    let raf = 0;
+    const off = onNoCanvas(() => {
+      const tick = (now: number) => {
+        lenis.raf(now);
+        raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    });
+
+    return () => {
+      off();
+      cancelAnimationFrame(raf);
+    };
+  }, [lenis]);
+
+  return null;
 }
 
 /**

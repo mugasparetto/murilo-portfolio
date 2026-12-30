@@ -1,3 +1,4 @@
+import { introWaveChunk } from "./introWave";
 import { gridColumnCoord, gridFunctions } from "./gridShader";
 import { gridSpotChunk } from "@/app/helpers/gridSpotlight";
 
@@ -187,6 +188,7 @@ ${doorReflectFunctions}
 ${gridColumnCoord}
 ${gridFunctions}
 ${gridSpotChunk}
+${introWaveChunk}
 
 void main() {
   // ---- OPTIONAL CLIP PLANE ----
@@ -231,6 +233,12 @@ void main() {
 
   // On lines => grid~0 => lineColor. Inside => grid~1 => cellColor.
   vec3 base = mix(lineColor, cellColor, grid);
+
+  // the page's intro, which draws the grid in (see introWave)
+  if (uUnlit > 0.0) {
+    base = base * waveLit(vWorldPos.xz)
+         + waveHot(vWorldPos.xz) * (0.6 * (1.0 - grid));
+  }
   vec3 outCol = base + doorReflection(vWorldPos, normalize(vWorldNormal));
 
   gl_FragColor = vec4(outCol, 1.0);

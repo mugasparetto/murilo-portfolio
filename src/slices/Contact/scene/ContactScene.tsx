@@ -7,6 +7,8 @@ import { useGLTF } from "@react-three/drei";
 
 import HullOutline from "@/app/components/HullOutline";
 import { useScrollY } from "@/app/hooks/ScrollY";
+import { afterLoad, intro } from "@/app/loading/intro";
+import SceneErrorBoundary from "@/app/components/SceneErrorBoundary";
 import CircularText from "@/slices/Hero/scene/CircularText";
 import { flight } from "@/slices/Works/scene/flight";
 
@@ -794,23 +796,27 @@ export default function ContactScene() {
       )}
 
       <group ref={badge} visible={false}>
-        <CircularText
-          text={BADGE.text}
-          radius={BADGE.radius}
-          fontSize={BADGE.size}
-          font={BADGE.font}
-          centerImageSize={110}
-          color="#000"
-          renderOrder={24}
-          // after this places it, so the magnet and the hover read the
-          // tunnel's camera and this frame's badge: see `framePriority`
-          framePriority={BADGE_PRIORITY}
-          frameHover
-        />
+        <SceneErrorBoundary name="The contact ring">
+          <CircularText
+            text={BADGE.text}
+            radius={BADGE.radius}
+            fontSize={BADGE.size}
+            font={BADGE.font}
+            centerImageSize={110}
+            color="#000"
+            renderOrder={24}
+            // after this places it, so the magnet and the hover read the
+            // tunnel's camera and this frame's badge: see `framePriority`
+            framePriority={BADGE_PRIORITY}
+            frameHover
+          />
+        </SceneErrorBoundary>
       </group>
     </group>
   );
 }
 
-// its own file now, not the hero's: fetched early so it is in by the end of the tunnel
-useGLTF.preload(MODEL);
+// fetched early so it is in by the end of the tunnel, but not ahead of what the
+// page opens on
+if (intro.at === "contact") useGLTF.preload(MODEL);
+else void afterLoad().then(() => useGLTF.preload(MODEL));

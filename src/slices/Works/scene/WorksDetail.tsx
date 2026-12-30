@@ -35,6 +35,7 @@ import { posterTitle, posterView } from "./posterDom";
 import {
   closeWork,
   normalPath,
+  opening,
   paper,
   paperSettled,
   useDetail,
@@ -442,7 +443,7 @@ function Panel({
                 <span
                   ref={slotRef}
                   aria-hidden
-                  className="invisible block"
+                  className="detail-slot invisible block"
                   style={
                     layout
                       ? {
@@ -629,6 +630,11 @@ export default function WorksDetail({ works }: { works: WorkItem[] }) {
   useEffect(() => {
     lenisRef.current = lenis;
   }, [lenis]);
+
+  // before the scene mounts, which is what reads it: see `opening`
+  useEffect(() => {
+    opening.work = want;
+  }, [want]);
 
   // ── The address, followed ─────────────────────────────────────────────
   useEffect(() => {

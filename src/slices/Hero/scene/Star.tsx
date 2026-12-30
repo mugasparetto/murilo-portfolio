@@ -4,6 +4,8 @@ import * as THREE from "three";
 import React, { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 
+import { introParts } from "@/app/loading/intro";
+
 type InstancedStarsProps = {
   positions: [number, number, number][];
   minSize?: number;
@@ -140,6 +142,17 @@ varying float vInstanceOpacity;
       mat.needsUpdate = true;
     };
   }, []);
+
+  // a few at a time with the page's reveal: see <Sky />
+  useEffect(
+    () =>
+      introParts.sky.follow((k) => {
+        if (meshRef.current) {
+          meshRef.current.count = k < 1 ? Math.floor(count * k) : count;
+        }
+      }),
+    [count],
+  );
 
   // Animate only the opacity attribute each frame
   useFrame(({ clock }) => {

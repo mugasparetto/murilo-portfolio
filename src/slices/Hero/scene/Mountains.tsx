@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { SimplexNoise } from "three/examples/jsm/math/SimplexNoise.js";
 import type { SceneParams } from "../scene-core/params";
+import { introWaveUniforms } from "../scene-core/introWave";
 import { mountainFragment, mountainVertex } from "../scene-core/mountainShader";
 import { ABOUT_POSE, HERO_POSE } from "@/app/components/poses";
 
@@ -273,13 +274,17 @@ export default function Mountains({ params }: Props) {
   }, [geometry]);
 
   const materialRef = useRef<THREE.ShaderMaterial | null>(null);
+  const meshRef = useRef<THREE.Mesh>(null);
 
-  useEffect(() => {
+  // before the first frame, and put on the mesh here: see <Terrain />
+  useLayoutEffect(() => {
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
       side: THREE.DoubleSide,
       uniforms: {
+        // the page's intro: see scene-core/introWave
+        ...introWaveUniforms(params),
         uColor: { value: new THREE.Color(params.mountainColor) },
         uFillColor: { value: new THREE.Color(params.mountainFillColor) },
         uOpacity: { value: params.mountainOpacity },
@@ -295,6 +300,7 @@ export default function Mountains({ params }: Props) {
     });
 
     materialRef.current = mat;
+    if (meshRef.current) meshRef.current.material = mat;
 
     return () => {
       materialRef.current = null;
@@ -337,7 +343,11 @@ export default function Mountains({ params }: Props) {
       position={[0, params.mountainPosY, params.mountainPosZ]}
       scale={[SCALE_X, 1, 1]}
     >
-      <mesh geometry={geometry} material={materialRef.current ?? undefined} />
+      <mesh
+        ref={meshRef}
+        geometry={geometry}
+        material={materialRef.current ?? undefined}
+      />
     </group>
   );
 }

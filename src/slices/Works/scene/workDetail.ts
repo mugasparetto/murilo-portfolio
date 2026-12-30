@@ -30,6 +30,13 @@ export const paper = {
   slot: { x: 0, y: 0, w: 0, h: 0 },
 };
 
+/**
+ * The work the page's address names, or -1: written by ./WorksDetail as it
+ * reads it. For ./Posters, whose first pictures are that work's when the page
+ * opens on it.
+ */
+export const opening = { work: -1 };
+
 let waiting: (() => void)[] = [];
 
 /** resolves once the poster has got where it was heading — at once if it is there */

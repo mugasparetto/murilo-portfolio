@@ -1,9 +1,11 @@
+import { introWaveChunk } from "./introWave";
 import { gridFunctions } from "./gridShader";
 
 export const mountainVertex = /* glsl */ `
   varying vec2 vUv;
   varying float vHeight;
   varying float vWorldZ;
+  varying vec2 vWorldXZ;
 
   void main() {
     vUv = uv;
@@ -11,6 +13,7 @@ export const mountainVertex = /* glsl */ `
 
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorldZ = world.z;
+    vWorldXZ = world.xz;
 
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -20,6 +23,7 @@ export const mountainFragment = /* glsl */ `
   varying vec2 vUv;
   varying float vHeight;
   varying float vWorldZ;
+  varying vec2 vWorldXZ;
 
   uniform vec3 uColor;
   uniform vec3 uFillColor;
@@ -34,6 +38,7 @@ export const mountainFragment = /* glsl */ `
   uniform float uFadeFarZ;
 
 ${gridFunctions}
+${introWaveChunk}
 
   void main() {
     // Same anti-aliased grid the terrain uses. Cells come from the UVs rather
@@ -49,8 +54,13 @@ ${gridFunctions}
     // Cells stay see-through at uFillOpacity 0, which keeps the old
     // wireframe read; raising it fills the quads like the terrain.
     float alpha = uOpacity * heightFade * depthFade * mix(uFillOpacity, 1.0, line);
-
     vec3 color = mix(uFillColor, uColor, line);
+
+    // the page's intro, which draws the range in (see introWave)
+    if (uUnlit > 0.0) {
+      alpha *= waveLit(vWorldXZ);
+      color += waveHot(vWorldXZ) * (0.5 * line);
+    }
 
     gl_FragColor = vec4(color, alpha);
   }

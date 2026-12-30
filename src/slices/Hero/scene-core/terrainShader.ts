@@ -1,3 +1,4 @@
+import { introWaveChunk } from "./introWave";
 import {
   doorReflectFunctions,
   doorReflectUniforms,
@@ -160,6 +161,7 @@ ${doorReflectUniforms}
 ${doorReflectFunctions}
 ${gridFunctions}
 ${gridSpotChunk}
+${introWaveChunk}
 
   void main() {
     if (vWorldZ > uClipZ) discard;
@@ -200,6 +202,12 @@ ${gridSpotChunk}
 
     // On lines => grid~0 => lineColor. Inside => grid~1 => cellColor.
     vec3 color = mix(lineColor, cellColor, grid);
+
+    // the page's intro, which draws the grid in (see introWave)
+    if (uUnlit > 0.0) {
+      color = color * waveLit(vWorldPos.xz)
+            + waveHot(vWorldPos.xz) * ((1.0 - grid) * (0.25 + near));
+    }
 
     // ---- DOOR LIGHT POOL ----
     // Soft blob in world XZ, so it stays put while the terrain tiles scroll

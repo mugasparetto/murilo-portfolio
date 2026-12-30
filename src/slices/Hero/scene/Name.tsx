@@ -17,9 +17,13 @@ import { KeyTextField } from "@prismicio/client";
 import { BREAKPOINTS, useBreakpoints } from "@/app/hooks/breakpoints";
 import { toBaseFrame } from "@/app/components/ParallaxRig";
 import { useSectionOnScreenRef } from "@/app/helpers/sectionVisibility";
-import { clipToBackdrop, createBackdropClip } from "@/app/helpers/backdrop";
-import { defaultParams } from "../scene-core/params";
+import {
+  clipPolygonToRect,
+  clipToBackdrop,
+  createBackdropClip,
+} from "@/app/helpers/backdrop";
 import type { DoorProjection } from "../scene-core/doorProjection";
+import { restCamera } from "../scene-core/doorRest";
 
 /**
  * The name is a DOM overlay, not scene geometry, because every requirement
@@ -235,28 +239,19 @@ const CORNERS = [
  * Whole pixels: a sub-pixel mask edge isn't visible, and rounding stops a
  * slow pointer move from rewriting the path — and so repainting the type — on
  * every single frame. Reused buffers, so the frame loop never allocates.
+ *
+ * Cut to the band plus its bleed before it is written (clipPolygonToRect: a
+ * door filling the screen would otherwise size the mask to its whole quad), so
+ * up to eight corners where four went in.
  */
-const quad = new Int32Array(8);
-const written = new Int32Array(8);
+const quad = new Int32Array(16);
+const written = new Int32Array(16);
+const quadRaw = new Float64Array(16);
+const quadTmp = new Float64Array(16);
 
-/**
- * The resting pose as a camera, built on first use from the scene defaults, so
- * anything can ask where that pose put a world point. Aspect is arbitrary: the
- * fov is vertical, so NDC y doesn't depend on it.
- */
-let restCam: THREE.PerspectiveCamera | null = null;
-
-export function restCamera() {
-  if (!restCam) {
-    const p = defaultParams;
-    restCam = new THREE.PerspectiveCamera(p.fov, 1, 50, 100000);
-    restCam.position.set(p.cameraX, p.cameraY, p.cameraZ);
-    restCam.lookAt(p.targetX, p.targetY, p.targetZ);
-    restCam.updateMatrixWorld();
-  }
-
-  return restCam;
-}
+// lives with the door's resting geometry now, which the page's intro reads
+// too; re-exported for anything that still asks for it here
+export { restCamera };
 
 const liveScratch = new THREE.Vector3();
 const restScratch = new THREE.Vector3();
@@ -445,7 +440,8 @@ export function TitleBlockSvg({
    */
   align?: "center" | "left";
   /**
-   * Ready for an entrance (the contact's — Contact/scene/arrival): each solid
+   * Ready for an entrance (the contact's, in Contact/scene/arrival, and the
+   * hero's, in app/loading/reveal): each solid
    * line in a clip of its own that ends just under its baseline, tagged
    * `data-title-line` with `data-rise`, how far below it to start for none of
    * it to show; each echo tagged `data-echo` with `data-drop`, how far it
@@ -623,15 +619,27 @@ export default function NameOverlay({
 
   if (!lines.length) return null;
 
+  // the glyphs in the name, and in its longest word: what CSS sizes it by where
+  // there is no canvas to place it, nor script to measure it (`data-canvas` in
+  // globals.css)
+  const glyphCounts = {
+    "--name-line": glyphs.length,
+    "--name-word": Math.max(...glyphs.split(" ").map((word) => word.length)),
+  } as CSSProperties;
+
   return (
     <div
       ref={(el) => {
         overlay.band = el;
       }}
+      data-measured={layout ? "" : undefined}
       // <Diagnostics />'s key 3 hides every band by this attribute — see the
       // toggle table there. Nothing but the harness reads it.
       data-overlay-band=""
+      // for the page's intro, which brings the name in: see app/loading/reveal
+      data-reveal="name"
       style={{
+        ...glyphCounts,
         position: "fixed",
         top: 0,
         left: 0,
@@ -671,6 +679,7 @@ export default function NameOverlay({
         >
           {/* no echoes below md: the layout carries none there */}
           <TitleBlockSvg
+            masked
             layout={layout}
             lines={lines}
             style={{
@@ -705,6 +714,7 @@ export function NameDriver({
   const lastY = useRef(NaN);
   const lastBandH = useRef(NaN);
   const lastCut = useRef<boolean | null>(null);
+  const lastCount = useRef(0);
   const lastHidden = useRef<boolean | null>(null);
   const heroOnScreen = useSectionOnScreenRef("scene-hero");
   const backdropClip = useMemo(() => createBackdropClip(), []);
@@ -752,6 +762,7 @@ export function NameDriver({
     // edge sitting well below the block.
     const door = doorProjectionRef.current;
     let cut = false;
+    let count = 0;
 
     if (door && door.strength > 0.001) {
       let minX = Infinity;
@@ -771,8 +782,8 @@ export function NameDriver({
         const px = Math.round((scratch.x * 0.5 + 0.5) * size.width);
         const py = Math.round((1 - (scratch.y * 0.5 + 0.5)) * size.height) - y;
 
-        quad[i * 2] = px;
-        quad[i * 2 + 1] = py;
+        quadRaw[i * 2] = px;
+        quadRaw[i * 2 + 1] = py;
 
         if (px < minX) minX = px;
         if (px > maxX) maxX = px;
@@ -781,14 +792,32 @@ export function NameDriver({
       }
 
       cut = maxX > 0 && minX < size.width && maxY > 0 && minY < bandH;
+
+      if (cut) {
+        count = clipPolygonToRect(
+          quadRaw,
+          quadTmp,
+          8,
+          -BLEED,
+          -BLEED,
+          size.width + BLEED,
+          bandH + BLEED,
+        );
+        for (let i = 0; i < count; i++) quad[i] = Math.round(quadRaw[i]);
+        if (count < 6) cut = false;
+      }
     }
+    if (!cut) count = 0;
 
     // integer compare before anything else: writing `clip-path` repaints the
     // type, so it has to be earned
-    let moved = cut !== lastCut.current || bandH !== lastBandH.current;
+    let moved =
+      cut !== lastCut.current ||
+      bandH !== lastBandH.current ||
+      count !== lastCount.current;
 
     if (cut && !moved) {
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < count; i++) {
         if (quad[i] !== written[i]) {
           moved = true;
           break;
@@ -808,8 +837,8 @@ export function NameDriver({
         bandH + BLEED
       }H${-BLEED}Z`;
 
-      for (let i = 0; i < 4; i++) {
-        d += `${i ? "L" : "M"}${quad[i * 2]} ${quad[i * 2 + 1]}`;
+      for (let i = 0; i < count; i += 2) {
+        d += `${i ? "L" : "M"}${quad[i]} ${quad[i + 1]}`;
       }
 
       band.style.clipPath = `path("${d}Z")`;
@@ -818,6 +847,7 @@ export function NameDriver({
 
     lastCut.current = cut;
     lastBandH.current = bandH;
+    lastCount.current = count;
   });
 
   return null;

@@ -1,9 +1,11 @@
 "use client";
 
-import { RefObject, useEffect, useMemo, useRef } from "react";
+import { RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
+import GpuHold from "@/app/loading/gpuHold";
 import type { SceneParams } from "../scene-core/params";
+import { introWaveUniforms } from "../scene-core/introWave";
 import {
   terrainCurtainFragment,
   terrainCurtainVertex,
@@ -119,7 +121,9 @@ export default function Terrain({
   const curtainRef = useRef<THREE.Mesh>(null);
   const curtainMaterialRef = useRef<THREE.ShaderMaterial | null>(null);
 
-  useEffect(() => {
+  // before the first frame, which would otherwise draw (and have the GPU build)
+  // three's default material in its place
+  useLayoutEffect(() => {
     const mat = new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -129,6 +133,9 @@ export default function Terrain({
         // them to run its columns up to this terrain's cut. Written below,
         // every frame, like the rest.
         ...terrainCutUniforms,
+
+        // the page's intro: see scene-core/introWave
+        ...introWaveUniforms(params),
 
         uGridScroll: { value: 0 },
         uTileLength: { value: params.h },
@@ -197,6 +204,10 @@ export default function Terrain({
     });
 
     materialRef.current = mat;
+    // here rather than left to the next render, which nothing says will come
+    for (const tile of group.current?.children ?? []) {
+      (tile as THREE.Mesh).material = mat;
+    }
 
     // The cut face reads the very same uniform objects, so whatever moves the
     // ground this frame moves its cut with it.
@@ -401,12 +412,14 @@ export default function Terrain({
 
       {/* the cut face — see terrainCurtainVertex. Its vertices are all placed
           in the shader, so the bounds three would cull by mean nothing. */}
-      <mesh
-        ref={curtainRef}
-        geometry={curtain}
-        material={curtainMaterialRef.current ?? undefined}
-        frustumCulled={false}
-      />
+      <GpuHold name="curtain">
+        <mesh
+          ref={curtainRef}
+          geometry={curtain}
+          material={curtainMaterialRef.current ?? undefined}
+          frustumCulled={false}
+        />
+      </GpuHold>
     </>
   );
 }

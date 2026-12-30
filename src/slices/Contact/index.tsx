@@ -11,6 +11,11 @@ import { publishOverWash } from "@/slices/Works/scene/overWash";
 import ContactContent from "./scene/ContactContent";
 import ContactScene from "./scene/ContactScene";
 import { measureContactSlots } from "./scene/contactSlots";
+import SceneErrorBoundary from "@/app/components/SceneErrorBoundary";
+import AfterIntro from "@/app/loading/AfterIntro";
+import GpuHold from "@/app/loading/gpuHold";
+import { intro } from "@/app/loading/intro";
+import Pending from "@/app/loading/Pending";
 
 /**
  * The room under the last block below `lg`, where <SiteNav /> sits — the
@@ -67,9 +72,15 @@ const Contact: FC<ContactProps> = ({ slice, index, slices }) => {
       name: "scene-contact",
       priority: 40,
       node: (
-        <Suspense fallback={null}>
-          <ContactScene />
-        </Suspense>
+        <SceneErrorBoundary name="The contact scene">
+          <AfterIntro now={intro.at === "contact"}>
+            <Suspense fallback={<Pending />}>
+              <GpuHold name="contact">
+                <ContactScene />
+              </GpuHold>
+            </Suspense>
+          </AfterIntro>
+        </SceneErrorBoundary>
       ),
       active: true,
     });
