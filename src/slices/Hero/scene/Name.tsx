@@ -475,7 +475,8 @@ export function TitleBlockSvg({
     >
       <defs>
         {/* a line's clip: everything over its baseline, and the caps' round
-            overshoot under it */}
+            overshoot under it. A stacked line's starts where the one above it
+            ends: selected, its highlight would cover that line's feet. */}
         {masked &&
           layout.baselines.map((baseline, i) => (
             <clipPath
@@ -486,8 +487,8 @@ export function TitleBlockSvg({
               <rect
                 x={-layout.inkW}
                 width={layout.inkW * 2}
-                y={baseline - layout.cap * 1.6}
-                height={layout.cap * 1.68}
+                y={baseline - layout.cap * (i ? 0.92 + LINE_GAP : 1.6)}
+                height={layout.cap * (i ? 1 + LINE_GAP : 1.68)}
               />
             </clipPath>
           ))}

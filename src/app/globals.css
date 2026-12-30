@@ -85,6 +85,37 @@ body {
   font-family: var(--font-sans);
 }
 
+/* The `fill` is for the titles, which are SVG text and don't go by `color`.
+   Not written as black: that is its initial value, which Chrome ignores here. */
+::selection {
+  background-color: #fff;
+  color: #000;
+  fill: currentColor;
+}
+
+/* the titles' echoes are outlines, and stay so */
+[data-echo] ::selection {
+  fill: none;
+  stroke: currentColor;
+}
+
+/* Firefox can't change a selection's stroke, which would leave the echoes blank
+   bars: there they stay out of it */
+@supports (-moz-appearance: none) {
+  [data-echo] {
+    user-select: none;
+  }
+}
+
+/* black copy on a white wash, where a white highlight wouldn't show: the pair
+   the other way round, and back to the page's once the contact ink has turned.
+   The fill is for an autofilled field, which sets its own. */
+:is(.contact-stage, .door-form) ::selection {
+  background-color: var(--ink);
+  color: var(--paper);
+  -webkit-text-fill-color: var(--paper);
+}
+
 /*
  * The scrollbar — see <ScrollRail /> in src/app/components/ScrollRail.tsx.
  *
