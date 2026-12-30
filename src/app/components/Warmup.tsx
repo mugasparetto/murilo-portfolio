@@ -14,6 +14,7 @@ import {
   openSection,
   type HeroPart,
 } from "@/app/loading/gpuHold";
+import { isLinked, isUsable } from "@/app/loading/firstUse";
 import { intro } from "@/app/loading/intro";
 import {
   arrived,
@@ -39,7 +40,8 @@ import { STAR_MEDIA } from "@/app/loading/weights";
  * 1. **Link.** `compile` hands the section's programs to the driver, which
  *    links them on its own threads (KHR_parallel_shader_compile). It walks
  *    hidden objects too. Then each is asked, once a frame, whether it is done.
- *    That is where nearly all the time goes, and none of it is the page's.
+ *    That is where nearly all the time goes, and none of it is the page's. Its
+ *    first use is got out of the way there too: see loading/firstUse.
  * 2. **Draw.** Once, into a small target off screen, with the section forced
  *    visible and nothing culled. That uploads its textures, and runs whatever
  *    the driver only does at a program's first draw.
@@ -289,22 +291,32 @@ function linkSome(
   }
 }
 
-/** Drops the materials whose program is linked, and says how many are left. */
+/**
+ * Drops the materials that can be drawn without waiting, and says how many are
+ * left: see {@link isUsable}.
+ */
 function stillLinking(gl: THREE.WebGLRenderer, materials: Set<THREE.Material>) {
   for (const material of materials) {
-    const { currentProgram } = gl.properties.get(material) as {
-      currentProgram?: { isReady(): boolean };
-    };
-    if (!currentProgram || currentProgram.isReady()) materials.delete(material);
+    if (isUsable(gl, material)) materials.delete(material);
   }
   return materials.size;
 }
 
-/** whether what the page opens on still has programs with the driver */
-function openingBusy(step: Step) {
+/**
+ * Whether what the page opens on still has programs with the driver. Not
+ * whether it is all in the frame: getting the first uses out of the way comes
+ * after that, a program at a time, and the driver would have nothing to do
+ * meanwhile. The next section's take it about as long as all of the hero's, and
+ * a visitor who scrolls at once is waiting for them.
+ */
+function openingBusy(gl: THREE.WebGLRenderer, step: Step) {
   if (step === "tunnel") return true;
   if (step !== "hero") return false;
-  for (const hold of gpuHolds()) if (!hold.late && !hold.open) return true;
+  for (const hold of gpuHolds()) {
+    if (hold.late || hold.open) continue;
+    if (!hold.linking) return true;
+    for (const m of hold.linking) if (!isLinked(gl, m)) return true;
+  }
   return false;
 }
 
@@ -377,7 +389,7 @@ export default function Warmup() {
 
     // the parts nothing waits for, whichever step the rest is at: but not ahead
     // of what the page is opening on
-    if (lateHolds().size && !openingBusy(r.step)) {
+    if (lateHolds().size && !openingBusy(gl, r.step)) {
       for (const hold of lateHolds()) {
         if (!hold.linking) {
           hold.linking = new Set();

@@ -141,7 +141,7 @@ function imageAt(url: string, w: number) {
  * (../model.json), or it never arrives.
  */
 export function workMedias(item: WorkItem): WorkMedia[] {
-  return (workData(item)?.medias ?? []).flatMap(({ media }) => {
+  return (workData(item)?.medias ?? []).flatMap(({ media }): WorkMedia[] => {
     if (!isFilled.linkToMedia(media)) return [];
 
     const width = Number(media.width) || null;

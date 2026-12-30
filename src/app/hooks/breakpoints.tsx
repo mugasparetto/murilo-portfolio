@@ -59,7 +59,7 @@ export function useBreakpoints<T extends Breakpoints>(
   const signature = useMemo(
     () =>
       Object.entries(screens)
-        .sort(([a], [, b]) => a.localeCompare(b))
+        .sort(([a], [b]) => a.localeCompare(b))
         .map(([k, v]) => `${k}:${v}`)
         .join("|"),
     [screens],

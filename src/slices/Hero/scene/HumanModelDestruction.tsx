@@ -246,7 +246,7 @@ type ActionName =
   | "Destruction_cell.015Action"
   | "Destruction_cell.018Action"
   | "Destruction_cell.019Action";
-type GLTFActions = Record<ActionName, THREE.AnimationAction>;
+type GLTFClip = THREE.AnimationClip & { name: ActionName };
 
 /**
  * Slack around the silhouette, in CSS pixels — not a scale factor. The figure
@@ -317,8 +317,8 @@ export default function Model({ doorProjectionRef, ...props }: Props) {
 
   const { nodes, materials, animations } = useGLTF(
     "/models/test-material.glb",
-  ) as GLTFResult;
-  const { actions } = useAnimations<GLTFActions>(animations, group);
+  ) as unknown as GLTFResult;
+  const { actions } = useAnimations(animations as GLTFClip[], group);
 
   const playIdle = useCallback(() => {
     const idleAction = actions?.["Idle"];
@@ -489,7 +489,7 @@ export default function Model({ doorProjectionRef, ...props }: Props) {
     unified.current!.visible = false;
     fractured.current!.visible = true;
 
-    Object.keys(actions).forEach((key) => {
+    (Object.keys(actions) as ActionName[]).forEach((key) => {
       if (key !== "Idle") {
         const action = actions[key]!;
         action.reset();

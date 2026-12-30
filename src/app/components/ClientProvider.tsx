@@ -27,6 +27,9 @@ import { FOV } from "./poses";
  * antialiases nothing — <SMAA /> is what actually does it. The stencil went
  * with the hero's mask: the name hides behind the door through a `clip-path`
  * cut-out now, and nothing else has ever asked for one.
+ *
+ * The shader error checks are for development. They ask the driver for three
+ * logs at every program's first use, and each one is waited for.
  */
 const makeRenderer = (
   defaults: ConstructorParameters<typeof THREE.WebGLRenderer>[0],
@@ -38,6 +41,7 @@ const makeRenderer = (
       alpha: false,
       stencil: false,
     });
+    renderer.debug.checkShaderErrors = process.env.NODE_ENV !== "production";
     canvasMade();
     return renderer;
   } catch (error) {
@@ -71,7 +75,8 @@ export default function ClientProvider({
           // <FrameCap /> below owns the loop; see there for why it's capped.
           frameloop="never"
           gl={makeRenderer}
-          eventSource={eventSourceRef}
+          // R3F's types leave out the null a ref starts at
+          eventSource={eventSourceRef as RefObject<HTMLElement>}
           eventPrefix="client"
           camera={{
             fov: FOV,

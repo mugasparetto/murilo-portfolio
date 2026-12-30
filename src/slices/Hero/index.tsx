@@ -30,7 +30,7 @@ const Hero: FC<HeroProps> = ({ slice }) => {
       id,
       name: "scene-hero",
       priority: 10,
-      node: <Scene scrollRef={heroRef} />,
+      node: <Scene />,
       active: true,
     });
 
