@@ -557,6 +557,8 @@ function Panel({
           </div>
         )}
 
+        {/* The titles roll like the nav's links. The roll clips to its line, so
+            from lg the line is tall enough for the accents on a capital. */}
         {(next || prev) && (
           <div
             className="detail-item mt-6 flex justify-between lg:mx-auto lg:mt-12 lg:w-[90%]"
@@ -566,13 +568,13 @@ function Panel({
               <a
                 href={prev.url}
                 onClick={(e) => openInTunnel(e, prev.url)}
-                className="group/prev -m-2 p-2 text-left focus-visible:outline-1 focus-visible:outline-white/60 flex-1 lg:flex-initial"
+                className="group/button -m-2 p-2 text-left focus-visible:outline-1 focus-visible:outline-white/60 flex-1 lg:flex-initial"
               >
                 <span className={`${TYPE} block text-white/50`}>
                   Previous piece
                 </span>
-                <span className="mt-1.5 lg:mt-3 block text-lg lg:text-4xl font-display uppercase underline-offset-4 group-hover/prev:underline">
-                  {prev.title}
+                <span className="mt-1.5 block text-lg lg:text-4xl lg:leading-[1.4] font-display uppercase">
+                  <Roll>{prev.title}</Roll>
                 </span>
               </a>
             )}
@@ -580,13 +582,13 @@ function Panel({
               <a
                 href={next.url}
                 onClick={(e) => openInTunnel(e, next.url)}
-                className="group/next -m-2 p-2 text-right focus-visible:outline-1 focus-visible:outline-white/60 flex-1 lg:flex-initial"
+                className="group/button -m-2 p-2 text-right focus-visible:outline-1 focus-visible:outline-white/60 flex-1 lg:flex-initial"
               >
                 <span className={`${TYPE} block text-white/50`}>
                   Next piece
                 </span>
-                <span className="mt-1.5 lg:mt-3 block text-lg lg:text-4xl font-display uppercase underline-offset-4 group-hover/next:underline">
-                  {next.title}
+                <span className="mt-1.5 block text-lg lg:text-4xl lg:leading-[1.4] font-display uppercase">
+                  <Roll>{next.title}</Roll>
                 </span>
               </a>
             )}
