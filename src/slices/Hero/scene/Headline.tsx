@@ -263,7 +263,7 @@ export default function HeadlineOverlay({
         {/* one width for both: stacked below md, side by side from there */}
         <div className="mt-5 grid w-fit auto-cols-fr auto-rows-fr grid-flow-col md:grid-flow-row gap-3 md:mt-10 lg:grid-flow-col lg:gap-6">
           <GlowButton
-            onClick={() => {}}
+            onClick={() => goToSection(lenis, "#works")}
             className={CTA}
             tint="#000"
             textColor="#fff"

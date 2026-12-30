@@ -120,8 +120,9 @@ const About: FC<AboutProps> = ({ slice }) => {
       // From `md` to `lg` the section is pulled up over the hero's foot. See
       // {@link LEAD}. The hero has nothing in that last stretch of its own
       // to cover, and the canvas takes its events from <main>, so the overlap
-      // does not block clicks or drags.
-      className="relative md:-mt-(--about-lead) lg:mt-0"
+      // does not block clicks or drags. The scroll margin takes the pull back
+      // off for `#about`, which lands on the hero's foot at every width.
+      className="relative md:-mt-(--about-lead) md:-scroll-mt-(--about-lead) lg:mt-0 lg:scroll-mt-0"
     >
       <AboutContent
         sectionRef={aboutRef}

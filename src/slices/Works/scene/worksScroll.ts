@@ -58,7 +58,7 @@ const state: { el: HTMLElement | null; top: number; height: number } = {
  * section has not been measured either, so {@link worksProgress} says "not
  * here" and nothing reads them.
  */
-const figures = { flightVh: 1, handoverVh: 0, entryT: 0, published: false };
+const figures = { flightVh: 1, handoverVh: 0, published: false };
 
 /**
  * Re-read the section's box.
@@ -187,14 +187,9 @@ export function flyPageTo(
 }
 
 /** Hands the flight's figures over — see {@link figures}. */
-export function publishWorksFlight(
-  flightVh: number,
-  handoverVh: number,
-  entryT: number,
-) {
+export function publishWorksFlight(flightVh: number, handoverVh: number) {
   figures.flightVh = Math.max(1, flightVh);
   figures.handoverVh = Math.max(0, handoverVh);
-  figures.entryT = Math.max(0, entryT);
   figures.published = true;
 }
 
@@ -206,21 +201,6 @@ export function worksFlightVh() {
 /** how much of the flight the handover takes, in vh — see {@link figures} */
 export function worksHandoverVh() {
   return figures.handoverVh;
-}
-
-/**
- * How far past the HUD's zero the nav's "Works" lands, in vh of scroll. At the
- * zero itself the wall title is only just up, sitting on the foot of the
- * screen behind the nav; this much further carries it up to about the middle.
- */
-const ENTRY_LEAD_VH = 30;
-
-/**
- * Where the nav's "Works" lands, as section progress: {@link ENTRY_LEAD_VH}
- * past the HUD's zero, where the wall starts to curl — see ./hud's `revealT`.
- */
-export function worksEntry() {
-  return figures.entryT + ENTRY_LEAD_VH / figures.flightVh;
 }
 
 /** Hands the section over: <Works /> calls it with the element on mount. */
