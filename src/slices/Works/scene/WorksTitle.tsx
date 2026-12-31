@@ -24,7 +24,7 @@ import { makeTitleMaterial } from "../scene-core/tunnelShader";
  * streaming overhead, thinning out towards the first card.
  *
  * The block is the one the hero name and the About title are built from —
- * solid caps in Monument Extended with stroked echoes under them, cut off at
+ * solid caps in the display face with stroked echoes under them, cut off at
  * their tops — so the three sections read as one set of headings. Solid here
  * where the About title is a ghost: that one sits behind the head as a
  * backdrop, and this one *is* the picture for the stretch it is on screen.
@@ -41,7 +41,7 @@ import { makeTitleMaterial } from "../scene-core/tunnelShader";
 /** what the block says — the same word the nav links to this section with */
 const TEXT = "WORKS";
 
-const FONT_FAMILY = '"Monument Extended"';
+const FONT_FAMILY = '"Archivo Display"';
 const FONT_WEIGHT = 800;
 
 /** px the glyphs are typeset at before the art is scaled to the texture */

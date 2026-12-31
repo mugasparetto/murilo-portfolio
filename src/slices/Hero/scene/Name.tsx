@@ -338,7 +338,7 @@ export function measure(
   const ctx = document.createElement("canvas").getContext("2d");
   if (!ctx) return null;
 
-  ctx.font = `800 ${NOMINAL}px "Monument Extended"`;
+  ctx.font = `800 ${NOMINAL}px "Archivo Display"`;
 
   const measured = lines.map((line) => {
     const m = ctx.measureText(line);
@@ -379,7 +379,7 @@ export function measure(
 }
 
 /** the face the block is set in, at the size it is measured at */
-const FACE = `800 ${NOMINAL}px "Monument Extended"`;
+const FACE = `800 ${NOMINAL}px "Archivo Display"`;
 
 /**
  * {@link measure}, run in the browser once the display face is in, and again
@@ -510,7 +510,7 @@ export function TitleBlockSvg({
       </defs>
 
       <g
-        fontFamily='"Monument Extended", sans-serif'
+        fontFamily='"Archivo Display", sans-serif'
         fontWeight={800}
         fontSize={NOMINAL}
       >
@@ -609,7 +609,7 @@ export default function NameOverlay({
         heroInk.listeners.forEach((fn) => fn());
       }
     };
-    const face = `800 ${NOMINAL}px "Monument Extended"`;
+    const face = `800 ${NOMINAL}px "Archivo Display"`;
 
     // measuring against the fallback font would size the block wrong, so wait
     // for the real face when it isn't ready yet

@@ -1,30 +1,24 @@
 @import "tailwindcss";
 
 @font-face {
-  font-family: "Monument Normal";
-  src:
-    url("/fonts/PPMonumentNormal-Regular.woff2") format("woff2"),
-    url("/fonts/PPMonumentNormal-Regular.woff") format("woff"),
-    url("/fonts/PPMonumentNormal-Regular.ttf") format("truetype");
+  font-family: "Archivo Text";
+  src: url("/fonts/Archivo-Text.woff2") format("woff2");
   font-weight: normal;
   font-style: normal;
   font-display: swap;
 }
 
 @font-face {
-  font-family: "Monument Extended";
-  src:
-    url("/fonts/PPMonumentExtended-Black.woff2") format("woff2"),
-    url("/fonts/PPMonumentExtended-Black.woff") format("woff"),
-    url("/fonts/PPMonumentExtended-Black.ttf") format("truetype");
+  font-family: "Archivo Display";
+  src: url("/fonts/Archivo-ExpandedBlack.woff2") format("woff2");
   font-weight: 800;
   font-style: normal;
   font-display: swap;
 }
 
 @theme {
-  --font-sans: "Monument Normal", system-ui, sans-serif;
-  --font-display: "Monument Extended", sans-serif;
+  --font-sans: "Archivo Text", system-ui, sans-serif;
+  --font-display: "Archivo Display", sans-serif;
 
   /*
    * `md` runs 768–1032 inclusive, so `lg` starts at 1033px (64.5625rem) rather
