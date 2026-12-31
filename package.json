@@ -10,6 +10,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "playwright test",
+    "check:js": "node scripts/first-page-js.mjs",
     "slicemachine": "start-slicemachine",
     "format": "prettier --write ."
   },
@@ -36,6 +38,7 @@
     "zustand": "^5.0.10"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@slicemachine/adapter-next": "^0.3.93",
     "@types/node": "24.10.2",
     "@types/react": "19.2.7",
