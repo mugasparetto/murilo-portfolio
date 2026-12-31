@@ -153,7 +153,7 @@ const BADGE = {
   text: AVAILABLE,
   radius: 270,
   size: 44,
-  font: "/fonts/PPMonumentExtended-Black.woff2",
+  font: "/fonts/Archivo-ExpandedBlack.woff2",
 };
 
 /**

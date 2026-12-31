@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { useFrame, useThree } from "@react-three/fiber";
 import { SimplexNoise } from "three/examples/jsm/math/SimplexNoise.js";
+
+import { seededRandom } from "@/app/helpers/random";
 import type { SceneParams } from "../scene-core/params";
 import { introWaveUniforms } from "../scene-core/introWave";
 import { mountainFragment, mountainVertex } from "../scene-core/mountainShader";
@@ -39,6 +41,9 @@ const CROP_SLACK = 1.2;
  * frame.
  */
 const CROP_STEP = 1000;
+
+/** which skyline it is: every seed is another one, the same on every visit */
+const SKYLINE_SEED = 1;
 
 // Plain fbm: octaves are summed as they come, so the field stays smooth and
 // rolling. The ridged variant this replaced folded noise around 0, which is
@@ -121,7 +126,9 @@ function smoothHeights(
 
 export default function Mountains({ params }: Props) {
   const noiseRef = useRef<SimplexNoise | null>(null);
-  if (!noiseRef.current) noiseRef.current = new SimplexNoise();
+  if (!noiseRef.current) {
+    noiseRef.current = new SimplexNoise({ random: seededRandom(SKYLINE_SEED) });
+  }
 
   const { gl, size } = useThree();
 

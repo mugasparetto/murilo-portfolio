@@ -145,7 +145,7 @@ const CircularText: React.FC<CircularTextProps> = ({
   text,
   radius = 100,
   fontSize = 24,
-  font = "/fonts/PPMonumentNormal-Regular.woff2",
+  font = "/fonts/Archivo-Text.woff2",
   color = "white",
   spinDuration = 20,
   onHover = "speedUp",

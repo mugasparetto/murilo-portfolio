@@ -69,8 +69,8 @@ const rectVars = {
  * the page opens, so the head script asks for it.
  */
 function preloadFonts() {
-  for (const face of ["Normal-Regular", "Extended-Black"]) {
-    preload(`/fonts/PPMonument${face}.woff2`, {
+  for (const face of ["Text", "ExpandedBlack"]) {
+    preload(`/fonts/Archivo-${face}.woff2`, {
       as: "font",
       type: "font/woff2",
       crossOrigin: "anonymous",

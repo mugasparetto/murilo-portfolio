@@ -17,6 +17,7 @@ import { defaultParams } from "../scene-core/params";
 import { setPageCursor } from "@/app/helpers/cursor";
 import { backdropHides } from "@/app/helpers/backdrop";
 import { claimPress, CLICK_SLOP } from "@/app/helpers/press";
+import { seededRandom } from "@/app/helpers/random";
 import { closeDoorForm } from "./doorStretch";
 
 /**
@@ -33,6 +34,8 @@ function isShown(object: THREE.Object3D | null) {
 }
 
 const STARS_COUNT = 200;
+/** where the big stars are: every seed is another sky, the same on every visit */
+const STARS_SEED = 1;
 const DOME_RADIUS = 6000;
 
 /* -------------------------------------------------------------------------
@@ -372,11 +375,12 @@ export default function Sky({ doorHoveredRef }: Props) {
 
   const starsPositions = useMemo(() => {
     const pts: [number, number, number][] = [];
+    const random = seededRandom(STARS_SEED);
 
     for (let i = 0; i < STARS_COUNT; i++) {
       // random direction
-      const u = Math.random();
-      const v = Math.random();
+      const u = random();
+      const v = random();
       const theta = 2 * Math.PI * u;
       const phi = Math.acos(2 * v - 1);
 

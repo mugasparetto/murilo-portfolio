@@ -40,7 +40,7 @@ import {
  *
  * ── The name ──────────────────────────────────────────────────────────────
  *
- * Solid caps in Monument Extended, as the hero name and the section titles
+ * Solid caps in the display face, as the hero name and the section titles
  * are set, but without their stroked echoes — centred on the far end of the
  * tunnel, which on the gallery is the middle of the screen; below `lg` the
  * block sits a little higher, clear of the floor's posters. The year sits
@@ -244,7 +244,7 @@ function PosterActions({ index, item }: { index: number; item: WorkItem }) {
 }
 
 /** the face the block is set in, at the size it is measured at */
-const FACE = '800 100px "Monument Extended"';
+const FACE = '800 100px "Archivo Display"';
 
 /**
  * Room above and below the caps, as a share of their height, so the clip the
@@ -304,7 +304,7 @@ export function TitleSvg({
         x={layout.origins[0]}
         y={layout.baselines[0]}
         fill="#fff"
-        fontFamily='"Monument Extended", sans-serif'
+        fontFamily='"Archivo Display", sans-serif'
         fontWeight={800}
         fontSize={100}
       >

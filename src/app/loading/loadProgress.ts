@@ -46,7 +46,7 @@ const MODEL_BYTES = 791_384;
 const DOWNLOADED = 0.95;
 
 /** the page's two faces, as globals.css declares them */
-const FACES = ['400 1em "Monument Normal"', '800 1em "Monument Extended"'];
+const FACES = ['400 1em "Archivo Text"', '800 1em "Archivo Display"'];
 
 const items: Record<LoadItem, number> = {
   js: 0,

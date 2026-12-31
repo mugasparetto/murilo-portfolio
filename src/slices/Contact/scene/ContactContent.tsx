@@ -277,10 +277,14 @@ function CopyEmail({ email }: { email: string }) {
           className={`${icon} ${copied ? "scale-100 opacity-100" : "scale-50 opacity-0"}`}
         />
 
-        {/* the tip, over the icon; its tail is a turned square under it */}
+        {/* the tip, over the icon; its tail is a turned square under it.
+            Below `lg` it is set to the icon's right edge instead of its middle:
+            centred it stuck out past the screen, and hidden or not that made
+            the whole page wider than a phone. The tail stays on the icon,
+            half the button's own width in. */}
         <span
           aria-hidden
-          className="pointer-events-none absolute bottom-[calc(100%+0.35em)] left-1/2 -translate-x-1/2 translate-y-1 bg-ink px-[0.75em] py-[0.55em] text-[max(11px,calc(13*var(--u)))] leading-none tracking-[0.1em] whitespace-nowrap text-paper uppercase opacity-0 transition-[opacity,translate] duration-200 group-hover/copy:translate-y-0 group-hover/copy:opacity-100 group-focus-visible/copy:translate-y-0 group-focus-visible/copy:opacity-100 group-data-copied/copy:translate-y-0 group-data-copied/copy:opacity-100 after:absolute after:top-full after:left-1/2 after:size-[0.6em] after:-translate-x-1/2 after:-translate-y-1/2 after:rotate-45 after:bg-ink after:content-[''] motion-reduce:transition-none"
+          className="pointer-events-none absolute bottom-[calc(100%+0.35em)] translate-y-1 bg-ink max-lg:right-0 lg:left-1/2 lg:-translate-x-1/2 px-[0.75em] py-[0.55em] text-[max(11px,calc(13*var(--u)))] leading-none tracking-[0.1em] whitespace-nowrap text-paper uppercase opacity-0 transition-[opacity,translate] duration-200 group-hover/copy:translate-y-0 group-hover/copy:opacity-100 group-focus-visible/copy:translate-y-0 group-focus-visible/copy:opacity-100 group-data-copied/copy:translate-y-0 group-data-copied/copy:opacity-100 after:absolute after:top-full after:size-[0.6em] after:-translate-y-1/2 max-lg:after:right-[calc(0.6*max(19px,calc(30*var(--u))))] max-lg:after:translate-x-1/2 lg:after:left-1/2 lg:after:-translate-x-1/2 after:rotate-45 after:bg-ink after:content-[''] motion-reduce:transition-none"
         >
           {copied ? "Copied!" : "Copy email"}
         </span>

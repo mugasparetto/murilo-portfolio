@@ -82,7 +82,7 @@ const CLIP_SLOP = 0.1;
  */
 const BLOCK_RISE = 0.65;
 
-const FONT = "/fonts/PPMonumentExtended-Black.ttf";
+const FONT = "/fonts/Archivo-ExpandedBlack.ttf";
 
 /**
  * The typeset block at {@link NOMINAL}, in troika's local space: `cap` the ink
