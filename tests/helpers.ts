@@ -12,16 +12,13 @@ export function aWork(): string {
   return work;
 }
 
-/** The errors on the page, but for the ones in `allowed`. Call before opening it. */
-export function watchErrors(page: Page, allowed: RegExp[] = []): string[] {
+/** The errors on the page, as they come in. Call before opening it. */
+export function watchErrors(page: Page): string[] {
   const errors: string[] = [];
-  const add = (text: string) => {
-    if (!allowed.some((ok) => ok.test(text))) errors.push(text);
-  };
   page.on("console", (message) => {
-    if (message.type() === "error") add(message.text());
+    if (message.type() === "error") errors.push(message.text());
   });
-  page.on("pageerror", (error) => add(error.message));
+  page.on("pageerror", (error) => errors.push(error.message));
   return errors;
 }
 

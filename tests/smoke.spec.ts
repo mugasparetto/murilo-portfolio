@@ -3,11 +3,7 @@ import { expect, test } from "@playwright/test";
 import { RESEND } from "../playwright.config";
 import { aWork, fillIn, introOver, watchErrors } from "./helpers";
 
-/**
- * The page as someone without a graphics card gets it. Until the canvas is no
- * longer tried at all there, giving up on it is an error.
- */
-const NO_CARD = [/No graphics card/];
+/** The page as someone without a graphics card gets it. */
 
 const ROUTES = [
   { path: "/", shows: '[data-slice-type="hero"]' },
@@ -19,7 +15,7 @@ const ROUTES = [
 
 for (const { path, shows } of ROUTES) {
   test(`${path} opens`, async ({ page }) => {
-    const errors = watchErrors(page, NO_CARD);
+    const errors = watchErrors(page);
     await page.goto(path);
     await introOver(page, 15_000);
 
@@ -43,23 +39,17 @@ test("/#about lands on the section", async ({ page }) => {
   await expect(page.locator("#about")).toBeInViewport({ timeout: 2_000 });
 });
 
-test.describe("the page is as wide as the phone", () => {
-  for (const width of [320, 360, 375, 390, 393, 412, 430, 768]) {
-    test(`${width}px`, async ({ browser }) => {
-      const context = await browser.newContext({
-        viewport: { width, height: 844 },
-        isMobile: true,
-        hasTouch: true,
-      });
-      const page = await context.newPage();
+for (const width of [320, 360, 375, 390, 393, 412, 430, 768]) {
+  test.describe(`on a screen ${width}px wide`, () => {
+    test.use({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+
+    test("the page is as wide as it", async ({ page }) => {
       await page.goto("/");
       await introOver(page, 15_000);
-
       expect(await page.evaluate(() => window.innerWidth)).toBe(width);
-      await context.close();
     });
-  }
-});
+  });
+}
 
 test("the contact section's form sends", async ({ page, request }) => {
   await page.goto("/#contact");
