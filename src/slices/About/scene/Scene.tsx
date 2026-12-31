@@ -281,6 +281,14 @@ function Lines({
     ],
   );
 
+  // Through the constructor, not the `uniforms` prop: R3F copies what that prop
+  // is given (since 9.6), and `uExit`, `uLive` and the terrain's cut are shared
+  // objects that somebody else writes to.
+  const materialArgs = useMemo(
+    (): [THREE.ShaderMaterialParameters] => [{ uniforms }],
+    [uniforms],
+  );
+
   // a unit across — the shader sets the width, see uThickness
   const geoArgs: [number, number] =
     orientation === "vertical" ? [1, span] : [span, 1];
@@ -306,9 +314,9 @@ function Lines({
     >
       <planeGeometry args={geoArgs} />
       <shaderMaterial
+        args={materialArgs}
         vertexShader={LINE_VERTEX}
         fragmentShader={LINE_FRAGMENT}
-        uniforms={uniforms}
         transparent
         // The wall these are ruled on carries its own lines a tenth of a unit
         // behind them — see {@link WALL_Z} — and a transparent line that wrote

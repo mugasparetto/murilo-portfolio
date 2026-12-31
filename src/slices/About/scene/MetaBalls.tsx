@@ -1048,6 +1048,13 @@ const HolographicMetaBallsMesh = forwardRef<MetaBallsHandle, SceneProps>(
       [],
     );
 
+    // Through the constructor, not the `uniforms` prop: R3F copies what that
+    // prop is given (since 9.6), and the frame loop below writes to these.
+    const materialArgs = useMemo(
+      (): [THREE.ShaderMaterialParameters] => [{ uniforms }],
+      [uniforms],
+    );
+
     const uniformsRef = useRef(uniforms);
     useMemo(() => {
       uniformsRef.current.iAnchorCount.value = Math.min(
@@ -1342,9 +1349,9 @@ const HolographicMetaBallsMesh = forwardRef<MetaBallsHandle, SceneProps>(
       >
         <planeGeometry args={[1, 1]} />
         <shaderMaterial
+          args={materialArgs}
           fragmentShader={fragmentShader}
           vertexShader={vertexShader}
-          uniforms={uniforms}
           defines={defines}
           transparent={props.enableTransparency}
           depthWrite={false}
