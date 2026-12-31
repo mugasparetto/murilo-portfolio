@@ -222,6 +222,16 @@ function Field({
 
 type Status = "idle" | "sending" | "sent" | "failed";
 
+/**
+ * A new id for a submission: the route has it sent once per id. Not
+ * `crypto.randomUUID`, which a page served over plain http (a phone on the
+ * local network) doesn't have.
+ */
+const newId = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+
 const FIELDS: ContactField[] = ["name", "email", "message"];
 
 /**
@@ -286,6 +296,9 @@ export default function ContactForm({
   const formRef = useRef<HTMLFormElement>(null);
   const thanksRef = useRef<HTMLParagraphElement>(null);
   const touched = useRef(new Set<ContactField>());
+  // what was last sent, and as what: trying the same again keeps its id, so a
+  // message whose answer got lost isn't mailed twice
+  const last = useRef({ id: "", fields: "" });
   const [errors, setErrors] = useState<ContactErrors>({});
   const [status, setStatus] = useState<Status>("idle");
   const [sender, setSender] = useState("");
@@ -349,15 +362,25 @@ export default function ContactForm({
 
     setStatus("sending");
 
+    const written = JSON.stringify(fields);
+    if (last.current.fields !== written) {
+      last.current = { id: newId(), fields: written };
+    }
+
     try {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // the honeypot goes too: the route drops a message that filled it in
-        body: JSON.stringify({ ...fields, company: data.company ?? "" }),
+        body: JSON.stringify({
+          ...fields,
+          company: data.company ?? "",
+          id: last.current.id,
+        }),
       });
 
       if (res.ok) {
+        last.current = { id: "", fields: "" };
         setSender(fields.name.split(/\s+/)[0] ?? "");
         setStatus("sent");
         onTyping?.(false);
